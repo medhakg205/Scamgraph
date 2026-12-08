@@ -336,5 +336,179 @@
     },
     "campaign_id": null,
     "created_at": "2026-12-08T10:14:00Z"
+  },
+  {
+    "id": "r15",
+    "category": "event_registration",
+    "text": "Complete the attendee verification form to keep your reservation active.",
+    "indicators": {
+      "urls": [
+        "https://shortener.example/attendee-start"
+      ],
+      "phones": [
+        "+910000000003"
+      ],
+      "emails": [],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:15:00Z"
+  },
+  {
+    "id": "r16",
+    "category": "event_registration",
+    "text": "Complete the attendee verification form to keep your booking active.",
+    "indicators": {
+      "urls": [
+        "https://attendance-desk.example/booking"
+      ],
+      "phones": [
+        "+910000000003"
+      ],
+      "emails": [
+        "attendee-desk@demo-mail.example"
+      ],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:16:00Z"
+  },
+  {
+    "id": "r17",
+    "category": "phishing_message",
+    "text": "Complete the attendee verification form to keep your entry active.",
+    "indicators": {
+      "urls": [
+        "https://form-builder.example/attendee-check"
+      ],
+      "phones": [],
+      "emails": [
+        "attendee-desk@demo-mail.example"
+      ],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:17:00Z"
+  },
+  {
+    "id": "r18",
+    "category": "event_registration",
+    "text": "Complete the attendee verification form to keep your ticket active.",
+    "indicators": {
+      "urls": [
+        "https://form-builder.example/attendee-check"
+      ],
+      "phones": [],
+      "emails": [],
+      "payment_ids": [
+        "attendee-desk@demo-pay.example"
+      ]
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:18:00Z"
+  },
+  {
+    "id": "r19",
+    "category": "fraudulent_payment_request",
+    "text": "The message asks attendees to pay a verification fee to keep their reservations active.",
+    "indicators": {
+      "urls": [
+        "https://ticket-office.example/verification"
+      ],
+      "phones": [
+        "+910000000004"
+      ],
+      "emails": [],
+      "payment_ids": [
+        "attendee-desk@demo-pay.example"
+      ]
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:19:00Z"
+  },
+  {
+    "id": "r20",
+    "category": "event_registration",
+    "text": "The notice asks for attendee verification before a booking can stay active.",
+    "indicators": {
+      "urls": [
+        "https://badge-desk.example/booking"
+      ],
+      "phones": [
+        "+910000000004"
+      ],
+      "emails": [
+        "badge-desk@demo-mail.example"
+      ],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:20:00Z"
+  },
+  {
+    "id": "r21",
+    "category": "phishing_message",
+    "text": "Complete the attendee verification form to keep your badge active.",
+    "indicators": {
+      "urls": [
+        "https://badge-office.example/attendee"
+      ],
+      "phones": [],
+      "emails": [
+        "badge-desk@demo-mail.example"
+      ],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:21:00Z"
   }
 ]

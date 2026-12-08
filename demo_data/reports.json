@@ -510,5 +510,115 @@
     },
     "campaign_id": null,
     "created_at": "2026-12-08T10:21:00Z"
+  },
+  {
+    "id": "r22",
+    "category": "event_registration",
+    "text": "Complete the attendee verification form to keep your reservation open.",
+    "indicators": {
+      "urls": [
+        "https://shortener.example/workshop-seat"
+      ],
+      "phones": [],
+      "emails": [],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:22:00Z"
+  },
+  {
+    "id": "r23",
+    "category": "marketplace_scam",
+    "text": "A message asks a buyer for a packing fee before collecting a listing.",
+    "indicators": {
+      "urls": [
+        "https://shortener.example/packing-fee"
+      ],
+      "phones": [],
+      "emails": [],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:23:00Z"
+  },
+  {
+    "id": "r24",
+    "category": "phishing_message",
+    "text": "A notice asks for account details before an inbox can be reopened.",
+    "indicators": {
+      "urls": [
+        "https://form-builder.example/inbox-review"
+      ],
+      "phones": [],
+      "emails": [],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:24:00Z"
+  },
+  {
+    "id": "r25",
+    "category": "scholarship",
+    "text": "A scholarship listing asks for an application review fee.",
+    "indicators": {
+      "urls": [
+        "https://form-builder.example/arts-application"
+      ],
+      "phones": [],
+      "emails": [],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:25:00Z"
+  },
+  {
+    "id": "r26",
+    "category": "internship",
+    "text": "The listing asks for a registration fee to reserve an internship appointment.",
+    "indicators": {
+      "urls": [
+        "https://career-intake.example/appointment"
+      ],
+      "phones": [],
+      "emails": [],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:26:00Z"
   }
 ]

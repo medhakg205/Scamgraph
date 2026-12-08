@@ -3,6 +3,7 @@
 from collections import defaultdict
 from copy import deepcopy
 from itertools import combinations
+from urllib.parse import urlsplit
 
 import networkx as nx
 
@@ -10,14 +11,29 @@ import networkx as nx
 INDICATOR_LABELS = {
     "phones": "phone number",
     "payment_ids": "payment identifier",
+    "emails": "email address",
+    "urls": "full URL",
 }
+
+
+def _identifies_url_resource(value):
+    """Require a web URL with a path or query beyond the service hostname."""
+    try:
+        url = urlsplit(value)
+        return bool(
+            url.scheme in {"http", "https"}
+            and url.hostname
+            and (url.path.strip("/") or url.query)
+        )
+    except ValueError:
+        return False
 
 
 def build_graph(reports, similar_links):
     """Return JSON-ready report nodes, explained edges, and a campaign list.
 
-    Similarity results are reserved for the Role B integration. Campaign
-    clustering is a later task.
+    `similar_links` is accepted but ignored until Role B confirms the format
+    and threshold. Campaign clustering is a later task.
     """
     graph = nx.Graph()
     reports_by_indicator = {kind: defaultdict(set) for kind in INDICATOR_LABELS}
@@ -35,9 +51,16 @@ def build_graph(reports, similar_links):
 
         indicators = report.get("indicators") or {}
         for kind, report_ids_by_value in reports_by_indicator.items():
-            for value in indicators.get(kind) or []:
-                if isinstance(value, str) and (value := value.strip()):
-                    report_ids_by_value[value].add(report_id)
+            values = indicators.get(kind)
+            if not isinstance(values, list):
+                continue
+            for value in values:
+                if not isinstance(value, str):
+                    continue
+                value = value.strip()
+                if not value or (kind == "urls" and not _identifies_url_resource(value)):
+                    continue
+                report_ids_by_value[value].add(report_id)
 
     for kind, report_ids_by_value in reports_by_indicator.items():
         for value, report_ids in sorted(report_ids_by_value.items()):

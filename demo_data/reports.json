@@ -1,0 +1,171 @@
+[
+  {
+    "id": "r1",
+    "category": "internship",
+    "text": "The listing asks for a registration fee to reserve an internship interview.",
+    "indicators": {
+      "urls": [
+        "https://intern-desk.example/interview"
+      ],
+      "phones": [
+        "+910000000001"
+      ],
+      "emails": [],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:01:00Z"
+  },
+  {
+    "id": "r2",
+    "category": "internship",
+    "text": "A recruiter asks for a refundable deposit before scheduling orientation.",
+    "indicators": {
+      "urls": [
+        "https://intern-onboard.example/orientation"
+      ],
+      "phones": [
+        "+910000000001"
+      ],
+      "emails": [],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:02:00Z"
+  },
+  {
+    "id": "r3",
+    "category": "job_offer",
+    "text": "A hiring message asks for a document verification fee before releasing an offer letter.",
+    "indicators": {
+      "urls": [
+        "https://offer-review.example/documents"
+      ],
+      "phones": [
+        "+910000000001"
+      ],
+      "emails": [],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:03:00Z"
+  },
+  {
+    "id": "r4",
+    "category": "internship",
+    "text": "A placement coordinator asks applicants to pay to activate a training portal.",
+    "indicators": {
+      "urls": [
+        "https://placement-access.example/training"
+      ],
+      "phones": [
+        "+910000000002"
+      ],
+      "emails": [],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:04:00Z"
+  },
+  {
+    "id": "r5",
+    "category": "job_offer",
+    "text": "A job listing asks candidates to pay for mandatory onboarding materials.",
+    "indicators": {
+      "urls": [
+        "https://newhire-kit.example/materials"
+      ],
+      "phones": [
+        "+910000000002"
+      ],
+      "emails": [],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:05:00Z"
+  },
+  {
+    "id": "r6",
+    "category": "scholarship",
+    "text": "A scholarship notice asks applicants to pay a processing fee before the results are released.",
+    "indicators": {
+      "urls": [
+        "https://study-awards.example/results"
+      ],
+      "phones": [
+        "+910000000002"
+      ],
+      "emails": [],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:06:00Z"
+  },
+  {
+    "id": "r7",
+    "category": "internship",
+    "text": "An internship notice lists separate contacts for placement and onboarding and asks for an enrollment fee.",
+    "indicators": {
+      "urls": [
+        "https://intern-enrollment.example/notice"
+      ],
+      "phones": [
+        "+910000000001",
+        "+910000000002"
+      ],
+      "emails": [],
+      "payment_ids": []
+    },
+    "risk": {
+      "score": 0,
+      "level": "unknown",
+      "reasons": [
+        "Simulated report. Risk scoring pending."
+      ]
+    },
+    "campaign_id": null,
+    "created_at": "2026-12-08T10:07:00Z"
+  }
+]

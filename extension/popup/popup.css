@@ -1,0 +1,14 @@
+:root { font-family: Outfit, Arial, sans-serif; color: #082432; background: #dff1f8; }
+body { width: 340px; margin: 0; }
+.brand { width: 38px; height: 38px; display: grid; place-items: center; border: 2px solid #082432; border-radius: 50%; background: #115e80; color: white; font-weight: 800; }
+main { padding: 14px; }
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+header div:last-child { display: grid; }
+.url { overflow-wrap: anywhere; color: #66808b; font-size: 12px; }
+.status { border: 2px solid #082432; border-radius: 12px; background: white; padding: 12px; box-shadow: 4px 4px 0 #082432; font-weight: 800; }
+.status.dangerous { background: #f8d9d5; }
+.status.suspicious { background: #fff1b8; }
+.disclaimer { color: #405c68; font-size: 11px; line-height: 1.45; }
+#details { margin: 12px 0; }
+#details p { margin: 6px 0; overflow-wrap: anywhere; }
+#report { display: block; text-align: center; border: 2px solid #082432; border-radius: 999px; background: #f5d561; padding: 10px; text-decoration: none; font-weight: 800; box-shadow: 3px 3px 0 #082432; }

@@ -1,0 +1,11 @@
+/*
+ * PatternWaves CSS by David Haz (DavidHDev), Copyright (c) 2026 David Haz.
+ * Used as part of ScamGraph under the MIT + Commons Clause License Condition
+ * v1.0. Full permission and restriction terms: THIRD_PARTY_NOTICES.md.
+ */
+.pattern-waves {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}

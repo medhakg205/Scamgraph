@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ScamGraph</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <main>
+      <header><div class="brand">S</div><div><b>ScamGraph</b><small>Website check</small></div></header>
+      <div id="status" class="status checking" aria-live="polite">Checking...</div>
+      <p id="url" class="url"></p>
+      <div id="details"></div>
+      <p class="disclaimer">A low-risk assessment is not a guarantee of safety. Websites outside the controlled demo are not assessed.</p>
+      <a id="report" href="#" target="_blank" rel="noopener noreferrer">Report this website</a>
+    </main>
+    <script src="../config.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

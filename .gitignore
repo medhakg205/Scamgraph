@@ -1,3 +1,45 @@
 
 __pycache__/
 *.py[cod]
+
+# Dependencies and generated output
+node_modules/
+frontend/node_modules/
+frontend/dist/
+extension/dist/
+
+# Keep local standalone copies of the third-party component out of commits.
+design-reference/PatternWaves.jsx
+design-reference/PatternWaves.css
+
+# Unused Vite starter assets.
+frontend/src/assets/react.svg
+frontend/src/assets/vite.svg
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+.secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Logs, caches, and temporary files
+*.log
+npm-debug.log*
+.eslintcache
+.vite/
+*.tmp
+*.temp
+
+# Editor and operating-system files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db

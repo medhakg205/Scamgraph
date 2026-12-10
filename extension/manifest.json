@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "ScamGraph",
+  "description": "Check controlled websites for illustrative ScamGraph risk context.",
+  "version": "0.1.0",
+  "permissions": ["activeTab", "storage"],
+  "host_permissions": [
+    "https://controlled.fake-demo.example/*",
+    "http://localhost:8000/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "ScamGraph", "default_popup": "popup/popup.html", "default_icon": { "16": "assets/icon-16.png", "32": "assets/icon-32.png", "48": "assets/icon-48.png", "128": "assets/icon-128.png" } },
+  "icons": { "16": "assets/icon-16.png", "32": "assets/icon-32.png", "48": "assets/icon-48.png", "128": "assets/icon-128.png" }
+}

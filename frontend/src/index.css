@@ -1,0 +1,29 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Outfit:wght@400;500;600;700;800&display=swap');
+
+:root {
+  font-family: Outfit, sans-serif;
+  color: #082432;
+  background: #120f17;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --landing-bg: #120f17;
+  --blue: #3791f0;
+  --ice: #91d2ff;
+  --navy: #102d40;
+  --cream: #faf5e8;
+  --gold: #f5d561;
+  --workspace: #dff1f8;
+  --white: #fff;
+  --ink: #082432;
+  --ocean: #115e80;
+  --coral: #f8d9d5;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; min-width: 320px; }
+button, input, textarea, select { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+a { color: inherit; }

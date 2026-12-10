@@ -63,3 +63,18 @@ keeps the highest valid score per pair. The default threshold is Role B's
 `0.78`. The backend supplies its configured `SCAMGRAPH_SIMILARITY` threshold.
 The match records carry no model provenance. The graph labels either a
 Transformer or lexical fallback score as wording similarity.
+
+
+
+## Integrated Network Explorer
+
+The live React route `/workspace/network` uses the corrected exact-edge
+topology and the existing Cytoscape.js dependency. Campaign groups and
+isolates come from each API snapshot. Group colour encodes campaign
+membership. The inspector shows report details and risk separately.
+The keyboard Inspect selector, graph filters and viewport controls work
+with the same visible reports and edges.
+
+See [the Role C handoff](HANDOFF.md) for launch and verification commands,
+the repeatable fictional demonstration, performance measurements, and
+remaining integration decisions.

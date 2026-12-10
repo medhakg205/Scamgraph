@@ -3,12 +3,12 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } fr
 import {
   ArrowLeft, ArrowRight, BarChart3, BookOpen, ChevronRight,
   CircleAlert, Filter, Flag, LayoutDashboard, Network, Plus,
-  Menu, Puzzle, Search, ShieldCheck, X,
+  House, Menu, Puzzle, Search, ShieldCheck, X,
 } from 'lucide-react'
-import { demoGraph, mockMode, provider } from './services'
-import type { GraphData, ScamReport, RiskLevel } from './types'
+import { ApiError, demoGraph, mockMode, provider } from './services'
+import type { CheckResult, GraphData, ScamReport, RiskLevel } from './types'
 import PatternWaves from './components/PatternWaves.jsx'
-import './prototype.css'
+import './landing-book.css'
 import './App.css'
 
 function SilkBackground() {
@@ -137,7 +137,7 @@ function ScrollStory() {
     const update = () => {
       const section = sectionRef.current
       if (!section) return
-      const next = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const next = (window.matchMedia('(prefers-reduced-motion: reduce)').matches || window.innerWidth <= 760)
         ? 1
         : Math.max(0, Math.min(1, -section.getBoundingClientRect().top / Math.max(1, section.offsetHeight - window.innerHeight)))
       setProgress(next)
@@ -274,18 +274,21 @@ function WorkspaceLayout() {
   const [open, setOpen] = useState(false)
   return (
     <div className="workspace" id="workspace">
-      <aside className={open ? 'sidebar open' : 'sidebar'}>
+      <aside id="workspace-navigation" className={open ? 'sidebar open' : 'sidebar'}>
         <Link className="workspace-brand" to="/"><ShieldCheck size={23} /><b>ScamGraph</b></Link>
         <nav>
           {navItems.map(([path, Icon, label]) => {
-            const exact = path === '/workspace'
-            const active = exact ? location.pathname === path : location.pathname.startsWith(String(path))
-            return <Link key={String(path)} className={active ? 'active' : ''} to={String(path)} onClick={() => setOpen(false)}><Icon size={18} /><span>{label as string}</span></Link>
+            const route = String(path)
+            const active = location.pathname === route ||
+              (route === '/workspace/report' && location.pathname.startsWith('/workspace/analysis/')) ||
+              (route !== '/workspace' && route !== '/workspace/report' && location.pathname.startsWith(`${route}/`))
+            return <Link key={route} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} to={route} onClick={() => setOpen(false)}><Icon size={18} /><span>{label as string}</span></Link>
           })}
         </nav>
         <Link className="return-link" to="/"><ArrowLeft size={16} /> Back to landing</Link>
       </aside>
-      <button className="mobile-menu" aria-label="Toggle navigation" onClick={() => setOpen(!open)}>{open ? <X /> : <BookOpen />}</button>
+      {open && <button className="sidebar-backdrop" aria-label="Close navigation" onClick={() => setOpen(false)} />}
+      <button className="mobile-menu" aria-label="Toggle navigation" aria-expanded={open} aria-controls="workspace-navigation" onClick={() => setOpen(!open)}>{open ? <X /> : <BookOpen />}</button>
       <main className="workspace-main">
         <div className="mock-banner">{mockMode ? 'Mock mode · Illustrative demo data' : `Live API · ${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}`}</div>
         <Routes>
@@ -314,6 +317,7 @@ function RiskBadge({ level }: { level: RiskLevel }) {
 }
 
 function errorText(error: unknown) {
+  if (error instanceof ApiError) return `${error.message} (${error.code})`
   return error instanceof Error ? error.message : 'An unexpected error occurred.'
 }
 
@@ -369,7 +373,9 @@ function Dashboard() {
       </div>
       <div className="dashboard-grid">
         <section className="panel network-panel"><div className="panel-heading"><div><span>NETWORK SNAPSHOT</span><h2>Shared payment evidence</h2></div><button onClick={() => navigate('/workspace/network')}>Open network <ArrowRight size={16} /></button></div><NetworkSnapshot /></section>
-        <section className="panel"><div className="panel-heading"><div><span>RECENT CLUES</span><h2>Latest reports</h2></div></div>{loading ? <p role="status">Loading recent reports…</p> : error ? <p role="alert">Reports unavailable.</p> : reports.length ? <div className="recent-list">{reports.slice(0, 3).map((report) => <button key={report.id} onClick={() => navigate(`/workspace/reports/${report.id}`)}><div><b>{report.category}</b><small>{report.id} · {new Date(report.created_at).toLocaleDateString()}</small></div><RiskBadge level={report.risk.level} /></button>)}</div> : <p>No reports have been submitted yet.</p>}</section>
+        <section className="panel"><div className="panel-heading"><div><span>RECENT CLUES</span><h2>Latest reports</h2></div></div>
+          {loading ? <p role="status">Loading recent reports…</p> : error ? <p role="alert">Reports unavailable.</p> : reports.length ? <div className="recent-list">{reports.slice(0, 3).map((report) => <button key={report.id} onClick={() => navigate(`/workspace/reports/${report.id}`)}><div><b>{report.category}</b><small>{report.id} · {new Date(report.created_at).toLocaleDateString()}</small><span className="recent-report-text">{report.text}</span></div><RiskBadge level={report.risk.level} /></button>)}</div> : <p>No reports have been submitted yet.</p>}
+        </section>
       </div>
       <button className="quick-report" onClick={() => navigate('/workspace/report')}><Plus size={20} /> Submit a new clue</button>
     </>
@@ -384,7 +390,7 @@ function ReportForm() {
   const [submitting, setSubmitting] = useState(false)
   const [stage, setStage] = useState('Extracting evidence…')
   const navigate = useNavigate()
-  const categories: ScamReport['category'][] = ['internship', 'event', 'payment', 'phishing', 'other']
+  const categories: ScamReport['category'][] = ['internship', 'phishing', 'rental', 'payment', 'event', 'other']
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
     if (!text.trim()) { setError('Describe the suspicious message before submitting.'); return }
@@ -408,7 +414,7 @@ function ReportForm() {
         <div className="form-card">
           <span className="form-step">01 · CATEGORY</span>
           <h2>What kind of message did you receive?</h2>
-          <div className="category-grid">{categories.map((item) => <button type="button" key={item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div>
+          <div className="category-grid">{categories.map((item) => <button type="button" key={item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item === 'rental' && <House size={16} aria-hidden="true" />}{item}</button>)}</div>
         </div>
         <div className="form-card">
           <span className="form-step">02 · THE CLUE</span>
@@ -495,44 +501,65 @@ function NetworkExplorer() {
     return () => { active = false }
   }, [])
   const allNodes = graphData?.nodes ?? []
+  const nodeTypeById = new Map(allNodes.map((node) => [node.id, node.type]))
   const selectedCampaign = graphData?.campaigns.find((campaign) => campaign.id === filter)
   let visibleIds = new Set(allNodes.map((node) => node.id))
   if (filter === 'payment') {
+    const paymentEdges = (graphData?.edges ?? []).filter((edge) => /payment identifier/i.test(edge.reason)
+      || nodeTypeById.get(edge.source) === 'payment'
+      || nodeTypeById.get(edge.target) === 'payment')
     visibleIds = new Set(allNodes.filter((node) => node.type === 'payment').map((node) => node.id))
+    paymentEdges.forEach((edge) => {
+      visibleIds.add(edge.source)
+      visibleIds.add(edge.target)
+    })
   } else if (selectedCampaign) {
     visibleIds = new Set(selectedCampaign.report_ids)
-    graphData?.edges.forEach((edge) => {
-      if (visibleIds.has(edge.source)) visibleIds.add(edge.target)
-      if (visibleIds.has(edge.target)) visibleIds.add(edge.source)
-    })
-  }
-  if (filter === 'payment') {
-    graphData?.edges.forEach((edge) => {
-      if (visibleIds.has(edge.source)) visibleIds.add(edge.target)
-      if (visibleIds.has(edge.target)) visibleIds.add(edge.source)
-    })
   }
   const nodes = allNodes.filter((node) => visibleIds.has(node.id))
-  const edges = (graphData?.edges ?? []).filter((edge) => nodes.some((node) => node.id === edge.source) && nodes.some((node) => node.id === edge.target))
+  const edges = (graphData?.edges ?? []).filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target))
   const nodeById = Object.fromEntries(allNodes.map((node) => [node.id, node]))
+  const graphColumns = Math.max(1, Math.ceil(Math.sqrt(nodes.length)))
+  const graphRows = Math.ceil(nodes.length / graphColumns)
+  const graphWidth = Math.max(700, graphColumns * 150 + 80)
+  const graphHeight = Math.max(410, graphRows * 112 + 80)
   const positioned = nodes.map((node, index) => {
-    const angle = (2 * Math.PI * index) / Math.max(nodes.length, 1) - Math.PI / 2
-    const radius = nodes.length > 4 ? 150 : 135
-    return { ...node, x: 350 + Math.cos(angle) * radius, y: 205 + Math.sin(angle) * radius }
+    return {
+      ...node,
+      x: 70 + (index % graphColumns) * 150,
+      y: 65 + Math.floor(index / graphColumns) * 112,
+    }
   })
+  const wrapNodeLabel = (label: string) => {
+    const chunks = label.trim().split(/\s+/).flatMap((word) => word.match(/.{1,10}/g) ?? [word])
+    const lines: string[] = []
+    for (const chunk of chunks) {
+      const last = lines[lines.length - 1]
+      if (last && last.length + chunk.length + 1 <= 10) lines[lines.length - 1] = `${last} ${chunk}`
+      else lines.push(chunk)
+    }
+    if (lines.length > 3) {
+      lines.length = 3
+      lines[2] = `${lines[2].slice(0, 9)}…`
+    }
+    return lines.length ? lines : ['Evidence']
+  }
   const positionById = Object.fromEntries(positioned.map((node) => [node.id, node]))
   const selectedEdge = graphData?.edges.find((edge) => edge.reason === selectedReason) ?? graphData?.edges.find((edge) => edge.source === selected || edge.target === selected)
   return (
     <>
       <PageHeader title="Evidence network." subtitle={mockMode ? 'Illustrative mock graph; shared evidence does not establish a common identity.' : 'Backend-provided graph evidence.'} />
-      <div className="network-toolbar"><button><Filter size={16} /> Filter</button><select value={filter} onChange={(event: ChangeEvent<HTMLSelectElement>) => setFilter(event.target.value)} aria-label="Filter graph"><option value="all">All evidence</option><option value="payment">Payment IDs</option>{graphData?.campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select><button onClick={() => { setFilter('all'); setSelected(allNodes[0]?.id ?? ''); setSelectedReason('') }}>Reset selection</button></div>
+      <div className="network-toolbar"><label><Filter size={16} /><span>Filter</span><select value={filter} onChange={(event: ChangeEvent<HTMLSelectElement>) => { setFilter(event.target.value); setSelected(''); setSelectedReason('') }} aria-label="Filter graph"><option value="all">All evidence</option><option value="payment">Payment IDs</option>{graphData?.campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.label}</option>)}</select></label><button onClick={() => { setFilter('all'); setSelected(allNodes[0]?.id ?? ''); setSelectedReason('') }}>Reset selection</button></div>
       <div className="network-layout">
         <section className="graph-canvas">
-          {loading ? <p className="graph-message" role="status">Loading graph evidence…</p> : error ? <p className="graph-message" role="alert">Could not load graph: {error}</p> : !nodes.length ? <p className="graph-message">No graph evidence is available.</p> : <svg viewBox="0 0 700 410" role="img" aria-label="ScamGraph evidence network">
+          {loading ? <p className="graph-message" role="status">Loading graph evidence…</p> : error ? <p className="graph-message" role="alert">Could not load graph: {error}</p> : !nodes.length ? <p className="graph-message">No graph evidence is available.</p> : <div className="graph-svg-scroll"><svg width={graphWidth} height={graphHeight} viewBox={`0 0 ${graphWidth} ${graphHeight}`} role="img" aria-label="ScamGraph evidence network">
             {edges.map((edge) => { const a = positionById[edge.source]; const b = positionById[edge.target]; if (!a || !b) return null; return <line key={`${edge.source}-${edge.target}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} onClick={() => { setSelected(edge.source); setSelectedReason(edge.reason) }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { setSelected(edge.source); setSelectedReason(edge.reason) } }} tabIndex={0} role="button" aria-label={`Connection: ${edge.reason}`} className={selectedEdge?.reason === edge.reason ? 'selected-edge' : ''} /> })}
-            {positioned.map((node) => <g key={node.id} className={`graph-node ${node.type} ${selected === node.id ? 'selected' : ''}`} onClick={() => { setSelected(node.id); setSelectedReason('') }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { setSelected(node.id); setSelectedReason('') } }} tabIndex={0} role="button" aria-label={node.label}><circle cx={node.x} cy={node.y} r={node.type === 'payment' ? 55 : 38} /><text x={node.x} y={node.y + 4} textAnchor="middle">{node.label}</text></g>)}
-          </svg>}
-          <div className="graph-legend"><span><i className="report-dot" /> Report</span><span><i className="payment-dot" /> Payment ID</span><span><i className="phone-dot" /> Indicator</span></div>
+            {positioned.map((node) => {
+              const labelLines = wrapNodeLabel(node.label)
+              return <g key={node.id} className={`graph-node ${node.type} ${selected === node.id ? 'selected' : ''}`} onClick={() => { setSelected(node.id); setSelectedReason('') }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { setSelected(node.id); setSelectedReason('') } }} tabIndex={0} role="button" aria-label={node.label}><title>{node.label}</title><circle cx={node.x} cy={node.y} r={node.type === 'payment' ? 55 : 38} /><text x={node.x} y={node.y + 4} textAnchor="middle">{labelLines.map((line, index) => <tspan key={`${node.id}-${index}`} x={node.x} dy={index === 0 ? -(labelLines.length - 1) * 7 : 14}>{line}</tspan>)}</text></g>
+            })}
+          </svg></div>}
+          <div className="graph-legend"><span><i className="report-dot" /> Report node</span><span><i className="payment-dot" /> Other evidence node</span><span><i className="connection-dot" /> Connection</span></div>
         </section>
         <aside className="inspector"><span>EVIDENCE INSPECTOR</span><h2>{nodeById[selected]?.label ?? 'Select evidence'}</h2>{selectedEdge ? <><b>Connection reason</b><p>{selectedEdge.reason}</p></> : <p>{selected ? `Evidence type: ${nodeById[selected]?.type ?? 'unknown'}` : 'Select a node or edge to inspect available evidence.'}</p>}{graphData?.campaigns[0] && <Link to={`/workspace/campaigns/${graphData.campaigns[0].id}`}>View {graphData.campaigns[0].id} campaign <ChevronRight size={15} /></Link>}</aside>
       </div>
@@ -546,7 +573,7 @@ function CampaignList() {
     <>
       <PageHeader title="Suspected campaigns." subtitle={mockMode ? 'Illustrative relationships are not proof of a shared identity.' : 'Campaign data returned by the backend.'} />
       {error && <div className="form-error" role="alert">Could not load campaigns: {error}</div>}
-      {loading ? <p role="status">Loading campaigns…</p> : campaigns.length ? <div className="campaign-grid">{campaigns.map((campaign) => <Link key={campaign.id} className="campaign-card" to={`/workspace/campaigns/${campaign.id}`}><span>{campaign.id.toUpperCase()}</span><h2>{campaign.name}</h2><p>{campaign.report_ids.length} associated reports</p><div>{campaign.shared_indicators.map((item) => <code key={item}>{item}</code>)}</div><b>Open investigation <ArrowRight size={16} /></b></Link>)}</div> : <div className="empty-state"><Network /><h2>No campaign data</h2></div>}
+      {loading ? <p role="status">Loading campaigns…</p> : campaigns.length ? <div className="campaign-grid">{campaigns.map((campaign) => <Link key={campaign.id} className="campaign-card" to={`/workspace/campaigns/${campaign.id}`}><span>{campaign.id.toUpperCase()}</span><h2>{campaign.label}</h2><p>{campaign.report_count} associated reports</p><b>Open investigation <ArrowRight size={16} /></b></Link>)}</div> : <div className="empty-state"><Network /><h2>No campaign data</h2></div>}
     </>
   )
 }
@@ -559,15 +586,19 @@ function CampaignDetail() {
   if (campaignsLoading || reportsLoading) return <p role="status">Loading campaign details…</p>
   if (campaignsError || reportsError) return <div className="form-error" role="alert">Could not load campaign details: {campaignsError || reportsError}</div>
   if (!campaign) return <div className="empty-state"><h2>Campaign not found</h2><Link to="/workspace/campaigns">Back to campaigns</Link></div>
-  const reportsForCampaign = reports.filter((report) => campaign.report_ids.includes(report.id))
+  const reportsById = new Map(reports.map((report) => [report.id, report]))
+  const campaignReportIds = campaign.report_ids
   return (
     <>
-      <PageHeader title={campaign.name} subtitle={`${campaign.id} · Suspected campaign context`} />
+      <PageHeader title={campaign.label} subtitle={`${campaign.id} · Suspected campaign context`} />
       <section className="campaign-detail-grid">
-        <div className="panel"><span>SHARED INDICATORS</span><h2>Evidence in common</h2>{campaign.shared_indicators.map((item) => <code className="large-code" key={item}>{item}</code>)}</div>
-        <div className="panel"><span>WHY THEY ARE CONNECTED</span><h2>Relationship context</h2>{campaign.reasons.map((reason) => <p key={reason}>• {reason}</p>)}</div>
+        <div className="panel"><span>CAMPAIGN MEMBERSHIP</span><h2>{campaign.report_count} reports</h2><p>Membership is provided by the campaign response.</p></div>
+        <div className="panel"><span>REPORT IDS</span><h2>{campaignReportIds.length} IDs supplied</h2><p>Only report IDs returned by the API are shown as members.</p></div>
       </section>
-      <section className="panel related-reports"><span>ASSOCIATED REPORTS</span><h2>{reportsForCampaign.length} reports</h2>{reportsForCampaign.map((report) => <Link key={report.id} to={`/workspace/reports/${report.id}`}><div><b>{report.category}</b><small>{report.id}</small></div><RiskBadge level={report.risk.level} /><ChevronRight size={16} /></Link>)}</section>
+      <section className="panel related-reports"><span>ASSOCIATED REPORTS</span><h2>{campaign.report_count} reports</h2>{campaignReportIds.map((reportId) => {
+        const report = reportsById.get(reportId)
+        return <Link key={reportId} to={`/workspace/reports/${reportId}`}><div><b>{report?.category ?? 'Associated report'}</b><small>{reportId}</small></div>{report && <RiskBadge level={report.risk.level} />}<ChevronRight size={16} /></Link>
+      })}{campaignReportIds.length === 0 && <p>No report IDs were returned for this campaign.</p>}</section>
       <Link className="submit-report" to="/workspace/network">Explore in network <ArrowRight size={16} /></Link>
     </>
   )
@@ -579,18 +610,17 @@ function ReportsArchive() {
   const [risk, setRisk] = useState('all')
   const { reports: allReports, loading, error } = useReports()
   const reports = useMemo(() => allReports.filter((report) => {
-    const matchesQuery = report.text.toLowerCase().includes(query.toLowerCase()) || report.id.includes(query)
+    const matchesQuery = report.text.toLowerCase().includes(query.toLowerCase()) || report.id.toLowerCase().includes(query.toLowerCase())
     const matchesCategory = category === 'all' || report.category === category
     const matchesRisk = risk === 'all' || report.risk.level === risk
     return matchesQuery && matchesCategory && matchesRisk
   }), [allReports, query, category, risk])
-  const navigate = useNavigate()
   return (
     <>
       <PageHeader title="All reports." subtitle="Search and filter the submitted clue archive." />
       {error && <div className="form-error" role="alert">Could not load reports: {error}</div>}
-      <div className="archive-tools"><label><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search reports or identifiers" /></label><select value={category} onChange={(event: ChangeEvent<HTMLSelectElement>) => setCategory(event.target.value)}><option value="all">All categories</option><option value="internship">Internship</option><option value="event">Event</option><option value="payment">Payment</option><option value="phishing">Phishing</option></select><select value={risk} onChange={(event: ChangeEvent<HTMLSelectElement>) => setRisk(event.target.value)}><option value="all">All risk levels</option><option value="low">Low</option><option value="suspicious">Suspicious</option><option value="dangerous">Dangerous</option></select>{(query || category !== 'all' || risk !== 'all') && <button onClick={() => { setQuery(''); setCategory('all'); setRisk('all') }}>Clear</button>}</div>
-      <div className="reports-table"><div className="table-head"><span>Report</span><span>Category</span><span>Risk</span><span>Campaign</span><span>Date</span></div>{loading ? <div role="status">Loading reports…</div> : reports.map((report) => <button key={report.id} onClick={() => navigate(`/workspace/reports/${report.id}`)}><span><b>{report.id}</b><small>{report.text}</small></span><span>{report.category}</span><span><RiskBadge level={report.risk.level} /></span><span>{report.campaign_id ?? 'Unlinked'}</span><span>{new Date(report.created_at).toLocaleDateString()}</span></button>)}{!loading && reports.length === 0 && <div className="empty-state"><Search /><h2>No reports match these filters</h2><p>Try clearing a category or risk filter.</p></div>}</div>
+      <div className="archive-tools"><label><Search size={16} /><input aria-label="Search reports or identifiers" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search reports or identifiers" /></label><select aria-label="Filter by category" value={category} onChange={(event: ChangeEvent<HTMLSelectElement>) => setCategory(event.target.value)}><option value="all">All categories</option><option value="internship">Internship</option><option value="phishing">Phishing</option><option value="rental">Rental</option><option value="payment">Payment</option><option value="event">Event</option><option value="other">Other</option></select><select aria-label="Filter by risk" value={risk} onChange={(event: ChangeEvent<HTMLSelectElement>) => setRisk(event.target.value)}><option value="all">All risk levels</option><option value="low">Low</option><option value="suspicious">Suspicious</option><option value="dangerous">Dangerous</option></select>{(query || category !== 'all' || risk !== 'all') && <button onClick={() => { setQuery(''); setCategory('all'); setRisk('all') }}>Clear</button>}</div>
+      <div className="reports-table-scroll"><table className="reports-table"><thead><tr><th scope="col">Report</th><th scope="col">Category</th><th scope="col">Risk</th><th scope="col">Campaign</th><th scope="col">Date</th></tr></thead><tbody>{loading ? <tr><td colSpan={5} role="status">Loading reports…</td></tr> : reports.map((report) => <tr key={report.id}><td><Link to={`/workspace/reports/${report.id}`}>{report.id}</Link><small>{report.text}</small></td><td>{report.category}</td><td><RiskBadge level={report.risk.level} /></td><td>{report.campaign_id ?? 'Unlinked'}</td><td>{new Date(report.created_at).toLocaleDateString()}</td></tr>)}{!loading && reports.length === 0 && <tr><td colSpan={5}><div className="empty-state"><Search /><h2>No reports match these filters</h2><p>Try clearing a category or risk filter.</p></div></td></tr>}</tbody></table></div>
     </>
   )
 }
@@ -634,7 +664,7 @@ function ReportDetail() {
 
 function ExtensionPage() {
   const [url, setUrl] = useState('https://controlled.fake-demo.example')
-  const [status, setStatus] = useState<{ level: RiskLevel; score: number; reasons: string[] } | null>(null)
+  const [status, setStatus] = useState<CheckResult | null>(null)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState('')
   const check = async () => {
@@ -656,7 +686,7 @@ function ExtensionPage() {
     <>
       <PageHeader title="Browser extension." subtitle={`Local unpacked extension demonstration · ${mockMode ? 'Mock check service' : 'Live API'}`} />
       <div className="extension-grid">
-        <section className="panel"><span>TEST A CONTROLLED URL</span><h2>Extension status preview</h2><label>Website URL<input type="url" value={url} onChange={(event) => setUrl(event.target.value)} /></label><button className="submit-report" onClick={check} disabled={checking}>{checking ? 'Checking…' : 'Check website'}</button>{error && <p role="alert" className="form-error">{error}</p>}{status && <div className={`check-result ${status.level}`}><RiskBadge level={status.level} /><strong>{status.score} / 100</strong>{status.reasons.map((reason) => <p key={reason}>{reason}</p>)}</div>}<p>Only the approved controlled demo URL is checked. A low result is not a guarantee of safety.</p></section>
+        <section className="panel"><span>TEST A CONTROLLED URL</span><h2>Extension status preview</h2><label>Website URL<input type="url" value={url} onChange={(event) => setUrl(event.target.value)} /></label><button className="submit-report" onClick={check} disabled={checking}>{checking ? 'Checking…' : 'Check website'}</button>{error && <p role="alert" className="form-error">{error}</p>}{status && <div className={`check-result ${status.level}`}><strong>{status.known ? 'Previously reported website' : 'Previously unseen website · structural assessment'}</strong><RiskBadge level={status.level} /><strong>{status.score} / 100</strong>{status.reasons.map((reason) => <p key={reason}>{reason}</p>)}</div>}<p>Only the approved controlled demo URL is checked. A low result is not a guarantee of safety.</p></section>
         <section className="panel"><span>LOCAL INSTALLATION</span><h2>Chrome unpacked extension</h2><ol><li>Configure the API and frontend origins in <code>extension/config.js</code>.</li><li>Open <code>chrome://extensions</code>.</li><li>Enable Developer mode.</li><li>Choose “Load unpacked” and select the repository's <code>extension</code> folder.</li><li>Open the controlled demo website and click the ScamGraph toolbar icon.</li></ol><p>The extension does not assess other sites or redirect navigation.</p></section>
       </div>
     </>

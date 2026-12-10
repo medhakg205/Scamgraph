@@ -1,4 +1,6 @@
 export type RiskLevel = 'low' | 'suspicious' | 'dangerous'
+export type ReportCategory = 'internship' | 'phishing' | 'rental' | 'payment' | 'event' | 'other'
+export type GraphRiskLevel = RiskLevel | 'unknown'
 
 export interface Risk {
   score: number
@@ -15,7 +17,7 @@ export interface Indicators {
 
 export interface ScamReport {
   id: string
-  category: 'internship' | 'event' | 'payment' | 'phishing' | 'other'
+  category: ReportCategory
   text: string
   indicators: Indicators
   risk: Risk
@@ -25,18 +27,22 @@ export interface ScamReport {
 
 export interface Campaign {
   id: string
-  name: string
+  label: string
   report_ids: string[]
-  shared_indicators: string[]
+  report_count: number
+}
+
+export interface GraphRiskAssessment {
+  score: number
+  level: GraphRiskLevel
   reasons: string[]
-  categories: string[]
 }
 
 export interface GraphNode {
   id: string
-  type: 'report' | 'phone' | 'email' | 'url' | 'payment'
+  type: string
   label: string
-  risk?: RiskLevel
+  risk?: GraphRiskLevel | GraphRiskAssessment | null
 }
 
 export interface GraphEdge {
@@ -52,7 +58,15 @@ export interface GraphData {
 }
 
 export interface SubmitReportInput {
-  category: ScamReport['category']
+  category: ReportCategory
   text: string
   url?: string
+}
+
+export interface CheckResult {
+  url: string
+  known: boolean
+  score: number
+  level: RiskLevel
+  reasons: string[]
 }

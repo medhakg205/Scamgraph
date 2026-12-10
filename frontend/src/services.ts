@@ -1,4 +1,4 @@
-import type { Campaign, GraphData, RiskLevel, ScamReport, SubmitReportInput } from './types'
+import type { Campaign, CheckResult, GraphData, GraphRiskLevel, ReportCategory, RiskLevel, ScamReport, SubmitReportInput } from './types'
 
 const now = '2026-12-08T10:00:00Z'
 
@@ -39,16 +39,23 @@ export const demoReports: ScamReport[] = [
     campaign_id: null,
     created_at: '2026-12-07T16:30:00Z',
   },
+  {
+    id: 'r5',
+    category: 'rental',
+    text: 'A fictional rental listing asks for a deposit before a viewing.',
+    indicators: { urls: ['https://homes.fake-rental.example/listing'], phones: [], emails: [], payment_ids: [] },
+    risk: { score: 48, level: 'suspicious', reasons: ['Fictional listing requests payment before a viewing'] },
+    campaign_id: null,
+    created_at: '2026-12-07T15:10:00Z',
+  },
 ]
 
 export const demoCampaigns: Campaign[] = [
   {
     id: 'c1',
-    name: 'Shared payment campaign',
+    label: 'Shared payment campaign',
     report_ids: ['r1', 'r2', 'r3'],
-    shared_indicators: ['demohr@upi', '+910000000000'],
-    reasons: ['Three reports share demohr@upi.', 'Two reports share the same phone number.'],
-    categories: ['internship', 'event', 'payment'],
+    report_count: 3,
   },
 ]
 
@@ -59,6 +66,8 @@ export const demoGraph: GraphData = {
     { id: 'r3', type: 'report', label: 'Payment report', risk: 'dangerous' },
     { id: 'pay1', type: 'payment', label: 'demohr@upi', risk: 'dangerous' },
     { id: 'phone1', type: 'phone', label: '+910000000000', risk: 'dangerous' },
+    { id: 'r4', type: 'report', label: 'Phishing report', risk: 'suspicious' },
+    { id: 'r5', type: 'report', label: 'Rental report', risk: 'suspicious' },
   ],
   edges: [
     { source: 'r1', target: 'pay1', reason: 'Both reports contain demohr@upi' },
@@ -79,18 +88,24 @@ export interface DataProvider {
   submitReport(input: SubmitReportInput): Promise<ScamReport>
   listCampaigns(): Promise<Campaign[]>
   getGraph(): Promise<GraphData>
-  checkUrl(url: string): Promise<{ level: RiskLevel; score: number; reasons: string[] }>
+  checkUrl(url: string): Promise<CheckResult>
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, '') || 'http://localhost:8000'
+const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL?.replace(/\/+$/, '') || 'http://localhost:8000'
 const requestTimeoutMs = 10000
+const reportCategories = new Set<ReportCategory>(['internship', 'phishing', 'rental', 'payment', 'event', 'other'])
+const riskLevels = new Set<RiskLevel>(['low', 'suspicious', 'dangerous'])
+const graphRiskLevels = new Set<GraphRiskLevel>(['low', 'suspicious', 'dangerous', 'unknown'])
 
-class ApiRequestError extends Error {
-  readonly status: number
+export class ApiError extends Error {
+  readonly status: number | null
+  readonly code: string
 
-  constructor(status: number, statusText: string) {
-    super(`ScamGraph API request failed (${status} ${statusText}).`)
+  constructor(status: number | null, code: string, message: string) {
+    super(message)
+    this.name = 'ApiError'
     this.status = status
+    this.code = code
   }
 }
 
@@ -105,14 +120,44 @@ function stringArray(value: unknown, field: string): string[] {
   return value
 }
 
+function isReportCategory(value: unknown): value is ReportCategory {
+  return typeof value === 'string' && reportCategories.has(value as ReportCategory)
+}
+
+function isRiskLevel(value: unknown): value is RiskLevel {
+  return typeof value === 'string' && riskLevels.has(value as RiskLevel)
+}
+
+function safeErrorMessage(value: string): string {
+  return [...value].filter((character) => {
+    const code = character.charCodeAt(0)
+    return code > 31 && code !== 127
+  }).join('').trim().slice(0, 500)
+}
+
+function sanitizeCheckUrl(value: string): string {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error('URL checks require an absolute HTTP or HTTPS URL.')
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('URL checks support HTTP and HTTPS URLs only.')
+  }
+  url.username = ''
+  url.password = ''
+  url.search = ''
+  url.hash = ''
+  return `${url.origin}${url.pathname}`
+}
+
 function parseReport(value: unknown): ScamReport {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.text !== 'string' || typeof value.category !== 'string' || !isRecord(value.indicators) || !isRecord(value.risk)) {
     throw new Error('Invalid API response: report is missing required fields.')
   }
-  const categories: ScamReport['category'][] = ['internship', 'event', 'payment', 'phishing', 'other']
-  const levels: RiskLevel[] = ['low', 'suspicious', 'dangerous']
   const risk = value.risk
-  if (!categories.includes(value.category as ScamReport['category']) || typeof risk.score !== 'number' || !Number.isFinite(risk.score) || risk.score < 0 || risk.score > 100 || !levels.includes(risk.level as RiskLevel)) {
+  if (!isReportCategory(value.category) || typeof risk.score !== 'number' || !Number.isFinite(risk.score) || risk.score < 0 || risk.score > 100 || !isRiskLevel(risk.level)) {
     throw new Error('Invalid API response: report category or risk fields are invalid.')
   }
   const indicators = value.indicators
@@ -121,7 +166,7 @@ function parseReport(value: unknown): ScamReport {
   }
   return {
     id: value.id,
-    category: value.category as ScamReport['category'],
+    category: value.category,
     text: value.text,
     indicators: {
       urls: stringArray(indicators.urls, 'indicators.urls'),
@@ -129,39 +174,58 @@ function parseReport(value: unknown): ScamReport {
       emails: stringArray(indicators.emails, 'indicators.emails'),
       payment_ids: stringArray(indicators.payment_ids, 'indicators.payment_ids'),
     },
-    risk: { score: risk.score, level: risk.level as RiskLevel, reasons: stringArray(risk.reasons, 'risk.reasons') },
+    risk: { score: risk.score, level: risk.level, reasons: stringArray(risk.reasons, 'risk.reasons') },
     campaign_id: value.campaign_id,
     created_at: value.created_at,
   }
 }
 
 function parseCampaign(value: unknown): Campaign {
-  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.name !== 'string') {
-    throw new Error('Invalid API response: campaign is missing its ID or name.')
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.label !== 'string'
+      || typeof value.report_count !== 'number' || !Number.isInteger(value.report_count) || value.report_count < 0) {
+    throw new Error('Invalid API response: campaign ID, label or report_count is invalid.')
   }
   return {
     id: value.id,
-    name: value.name,
+    label: value.label,
     report_ids: stringArray(value.report_ids, 'campaign.report_ids'),
-    shared_indicators: stringArray(value.shared_indicators, 'campaign.shared_indicators'),
-    reasons: stringArray(value.reasons, 'campaign.reasons'),
-    categories: stringArray(value.categories, 'campaign.categories'),
+    report_count: value.report_count,
   }
 }
 
 async function request(path: string, init?: RequestInit): Promise<unknown> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    signal: init?.signal ?? AbortSignal.timeout(requestTimeoutMs),
-    headers: { Accept: 'application/json', ...init?.headers },
-  })
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      signal: init?.signal ?? AbortSignal.timeout(requestTimeoutMs),
+      headers: { Accept: 'application/json', ...init?.headers },
+    })
+  } catch (reason: unknown) {
+    const timedOut = isRecord(reason) && reason.name === 'TimeoutError'
+    throw new ApiError(null, timedOut ? 'timeout' : 'network_error', timedOut
+      ? 'The ScamGraph API request timed out.'
+      : 'Could not connect to the ScamGraph API.')
+  }
   if (!response.ok) {
-    throw new ApiRequestError(response.status, response.statusText)
+    let body: unknown
+    try {
+      body = await response.json() as unknown
+    } catch {
+      body = null
+    }
+    if (isRecord(body) && isRecord(body.error)
+        && typeof body.error.code === 'string' && typeof body.error.message === 'string') {
+      const code = /^[a-z0-9][a-z0-9_.-]{0,63}$/i.test(body.error.code) ? body.error.code : `http_${response.status}`
+      const message = safeErrorMessage(body.error.message)
+      throw new ApiError(response.status, code, message || `ScamGraph API request failed (${response.status}).`)
+    }
+    throw new ApiError(response.status, `http_${response.status}`, `ScamGraph API request failed (${response.status}).`)
   }
   try {
     return await response.json() as unknown
   } catch {
-    throw new Error('ScamGraph API returned invalid JSON.')
+    throw new ApiError(null, 'invalid_json', 'ScamGraph API returned invalid JSON.')
   }
 }
 
@@ -172,14 +236,7 @@ export const apiProvider: DataProvider = {
     return response.map(parseReport)
   },
   async getReport(id) {
-    try {
-      const response = await request(`/reports/${encodeURIComponent(id)}`)
-      if (response === null) return undefined
-      return parseReport(response)
-    } catch (reason) {
-      if (reason instanceof ApiRequestError && reason.status === 404) return undefined
-      throw reason
-    }
+    return parseReport(await request(`/reports/${encodeURIComponent(id)}`))
   },
   async submitReport(input) {
     return parseReport(await request('/reports', {
@@ -198,13 +255,25 @@ export const apiProvider: DataProvider = {
       throw new Error('Invalid API response: GET /graph must include nodes, edges and campaigns arrays.')
     }
     const nodes = response.nodes.map((node): GraphData['nodes'][number] => {
-      if (!isRecord(node) || typeof node.id !== 'string' || typeof node.label !== 'string' || !['report', 'phone', 'email', 'url', 'payment'].includes(String(node.type))) {
+      if (!isRecord(node) || typeof node.id !== 'string' || typeof node.type !== 'string' || !node.type.trim() || typeof node.label !== 'string') {
         throw new Error('Invalid API response: graph contains an invalid node.')
       }
-      if (node.risk !== undefined && !['low', 'suspicious', 'dangerous'].includes(String(node.risk))) {
+      let risk: GraphData['nodes'][number]['risk']
+      if (node.risk === null) {
+        risk = null
+      } else if (node.risk !== undefined && typeof node.risk === 'string' && graphRiskLevels.has(node.risk as GraphRiskLevel)) {
+        risk = node.risk as GraphRiskLevel
+      } else if (isRecord(node.risk)) {
+        const level = node.risk.level
+        if (typeof node.risk.score !== 'number' || !Number.isFinite(node.risk.score) || node.risk.score < 0 || node.risk.score > 100
+            || typeof level !== 'string' || !graphRiskLevels.has(level as GraphRiskLevel)) {
+          throw new Error('Invalid API response: graph node risk assessment is invalid.')
+        }
+        risk = { score: node.risk.score, level: level as GraphRiskLevel, reasons: stringArray(node.risk.reasons, 'graph node risk.reasons') }
+      } else if (node.risk !== undefined) {
         throw new Error('Invalid API response: graph node risk level is invalid.')
       }
-      return { id: node.id, label: node.label, type: node.type as GraphData['nodes'][number]['type'], ...(typeof node.risk === 'string' ? { risk: node.risk as RiskLevel } : {}) }
+      return { id: node.id, label: node.label, type: node.type, ...(node.risk !== undefined ? { risk } : {}) }
     })
     const edges = response.edges.map((edge): GraphData['edges'][number] => {
       if (!isRecord(edge) || typeof edge.source !== 'string' || typeof edge.target !== 'string' || typeof edge.reason !== 'string') {
@@ -219,15 +288,24 @@ export const apiProvider: DataProvider = {
     return { nodes, edges, campaigns: response.campaigns.map(parseCampaign) }
   },
   async checkUrl(url) {
-    const response = await request(`/check?url=${encodeURIComponent(url)}`)
-    if (!isRecord(response) || typeof response.score !== 'number' || !Number.isFinite(response.score) || response.score < 0 || response.score > 100 || !['low', 'suspicious', 'dangerous'].includes(String(response.level))) {
+    const safeUrl = sanitizeCheckUrl(url)
+    const response = await request(`/check?url=${encodeURIComponent(safeUrl)}`)
+    if (!isRecord(response) || typeof response.url !== 'string' || typeof response.known !== 'boolean'
+        || typeof response.score !== 'number' || !Number.isFinite(response.score) || response.score < 0 || response.score > 100
+        || !isRiskLevel(response.level)) {
       throw new Error('Invalid API response: GET /check returned an invalid risk result.')
     }
-    return { level: response.level as RiskLevel, score: response.score, reasons: stringArray(response.reasons, 'reasons') }
+    let assessedUrl: string
+    try {
+      assessedUrl = sanitizeCheckUrl(response.url)
+    } catch {
+      throw new Error('Invalid API response: GET /check returned an invalid URL.')
+    }
+    return { url: assessedUrl, known: response.known, level: response.level, score: response.score, reasons: stringArray(response.reasons, 'reasons') }
   },
 }
 
-export const mockMode = import.meta.env.VITE_USE_MOCK_API !== 'false'
+export const mockMode = import.meta.env?.VITE_USE_MOCK_API !== 'false'
 export const mockProvider: DataProvider = {
   async listReports() { return [...mockReports] },
   async getReport(id) { return mockReports.find((report) => report.id === id) },
@@ -244,8 +322,8 @@ export const mockProvider: DataProvider = {
         emails: [],
         payment_ids: input.text.includes('demohr@upi') ? ['demohr@upi'] : [],
       },
-      risk: { score, level, reasons: score > 70 ? ['Shared payment identifier pattern', 'Payment request language'] : ['No strong shared indicator detected in this mock submission'] },
-      campaign_id: input.text.includes('demohr@upi') ? 'c1' : null,
+      risk: { score, level, reasons: score > 70 ? ['Payment identifier appears in the submitted text', 'Payment request language'] : ['No strong shared indicator detected in this mock submission'] },
+      campaign_id: null,
       created_at: new Date().toISOString(),
     }
     mockReports.unshift(report)
@@ -254,10 +332,17 @@ export const mockProvider: DataProvider = {
   async listCampaigns() { return demoCampaigns },
   async getGraph() { return demoGraph },
   async checkUrl(url) {
-    const dangerous = url.includes('fake') || url.includes('demo')
-    return dangerous
-      ? { level: 'dangerous', score: 82, reasons: ['Controlled demo URL flag', 'Shared suspicious payment context'] }
-      : { level: 'low', score: 18, reasons: ['No suspicious indicators found in mock mode'] }
+    const safeUrl = sanitizeCheckUrl(url)
+    const known = safeUrl.includes('fake') || safeUrl.includes('demo')
+    return {
+      url: safeUrl,
+      known,
+      level: known ? 'dangerous' : 'low',
+      score: known ? 82 : 18,
+      reasons: known
+        ? ['Controlled demo URL fixture matched', 'Illustrative suspicious payment context']
+        : ['No structural indicators triggered in this mock assessment; this is not a safety guarantee.'],
+    }
   },
 }
 

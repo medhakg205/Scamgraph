@@ -1,17 +1,6 @@
 importScripts('config.js')
 
-const { apiBaseUrl, controlledDemoHost } = globalThis.ScamGraphConfig
-const API_BASE_URL = new URL(apiBaseUrl).toString().replace(/\/+$/, '')
 const tabKey = (tabId) => String(tabId)
-
-function isControlledDemo(rawUrl) {
-  try {
-    const url = new URL(rawUrl)
-    return url.protocol === 'https:' && url.hostname === controlledDemoHost
-  } catch {
-    return false
-  }
-}
 
 function safeTargetUrl(rawUrl) {
   const url = new URL(rawUrl)
@@ -43,10 +32,10 @@ async function setTabResult(tabId, result) {
   await chrome.storage.session.set({ [tabKey(tabId)]: result })
 }
 
-async function checkTab(tabId, rawUrl) {
-  const targetUrl = safeTargetUrl(rawUrl)
+async function checkTab(tabId, rawUrl, target) {
+  const targetUrl = target.url
   try {
-    const response = await fetch(`${API_BASE_URL}/check?url=${encodeURIComponent(targetUrl)}`, {
+    const response = await fetch(`${target.apiBaseUrl.replace(/\/+$/, '')}/check?url=${encodeURIComponent(targetUrl)}`, {
       signal: AbortSignal.timeout(5000),
     })
     if (!response.ok) throw new Error(`Check failed: ${response.status}`)
@@ -69,12 +58,13 @@ async function handleTabUpdate(tabId, changeInfo, tab) {
     await chrome.storage.session.remove(tabKey(tabId))
     await chrome.action.setBadgeText({ tabId, text: '' })
   }
-  if (!tab.url || !isControlledDemo(tab.url)) return
+  const target = globalThis.scamGraphCheckTarget(tab.url)
+  if (!target) return
   if (changeInfo.status === 'loading') {
-    await setTabResult(tabId, { status: 'checking', tabUrl: safeTargetUrl(tab.url) })
+    await setTabResult(tabId, { status: 'checking', tabUrl: target.url })
   }
   if (changeInfo.status === 'complete') {
-    await checkTab(tabId, tab.url)
+    await checkTab(tabId, tab.url, target)
   }
 }
 

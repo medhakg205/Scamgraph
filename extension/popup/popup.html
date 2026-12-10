@@ -9,9 +9,16 @@
   <body>
     <main>
       <header><div class="brand">S</div><div><b>ScamGraph</b><small>Website check</small></div></header>
-      <div id="status" class="status checking" aria-live="polite">Checking...</div>
+      <div id="status" class="status checking" tabindex="-1" aria-live="polite">Checking...</div>
       <p id="url" class="url"></p>
+      <p id="fixture" class="fixture" hidden>Controlled fixture · Illustrative response</p>
+      <p id="warning" class="warning" hidden>ScamGraph warning</p>
       <div id="details"></div>
+      <div id="warning-actions" class="warning-actions" hidden>
+        <button id="leave" type="button">Leave website</button>
+        <button id="continue" type="button">Continue on this website</button>
+      </div>
+      <p id="action-error" role="alert" hidden></p>
       <p class="disclaimer">A low-risk assessment is not a guarantee of safety. Websites outside the controlled demo are not assessed.</p>
       <a id="report" href="#" target="_blank" rel="noopener noreferrer">Report this website</a>
     </main>

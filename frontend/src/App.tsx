@@ -367,9 +367,9 @@ function Dashboard() {
       <PageHeader title="Good morning, investigator." subtitle="Here is the latest evidence context." />
       {pageError && <div className="form-error" role="alert">Could not load live dashboard data: {pageError}</div>}
       <div className="stat-grid">
-        <article><span><Flag size={18} /> Total reports</span><strong>{loading ? '…' : reports.length}</strong><small>{mockMode ? 'Illustrative mock reports' : 'Reports returned by backend'}</small></article>
-        <article><span><Network size={18} /> Suspected campaigns</span><strong>{campaignsLoading ? '…' : campaigns.length}</strong><small>Suspected relationships, not identity proof</small></article>
-        <article><span><CircleAlert size={18} /> High-risk reports</span><strong>{loading ? '…' : reports.filter((report) => report.risk.level === 'dangerous').length}</strong><small>Risk context, not certainty</small></article>
+        <article><span><Flag size={18} /> Total reports</span><strong>{loading ? '…' : error ? '—' : reports.length}</strong><small>{mockMode ? 'Illustrative mock reports' : 'Reports returned by backend'}</small></article>
+        <article><span><Network size={18} /> Suspected campaigns</span><strong>{campaignsLoading ? '…' : campaignError ? '—' : campaigns.length}</strong><small>Suspected relationships, not identity proof</small></article>
+        <article><span><CircleAlert size={18} /> High-risk reports</span><strong>{loading ? '…' : error ? '—' : reports.filter((report) => report.risk.level === 'dangerous').length}</strong><small>Risk context, not certainty</small></article>
       </div>
       <div className="dashboard-grid">
         <section className="panel network-panel"><div className="panel-heading"><div><span>NETWORK SNAPSHOT</span><h2>Shared payment evidence</h2></div><button onClick={() => navigate('/workspace/network')}>Open network <ArrowRight size={16} /></button></div><NetworkSnapshot /></section>
@@ -514,7 +514,12 @@ function NetworkExplorer() {
       visibleIds.add(edge.target)
     })
   } else if (selectedCampaign) {
-    visibleIds = new Set(selectedCampaign.report_ids)
+    const memberIds = new Set(selectedCampaign.report_ids)
+    visibleIds = new Set(memberIds)
+    for (const { source, target } of graphData?.edges ?? []) {
+      if (memberIds.has(source) && nodeTypeById.get(target) !== 'report') visibleIds.add(target)
+      if (memberIds.has(target) && nodeTypeById.get(source) !== 'report') visibleIds.add(source)
+    }
   }
   const nodes = allNodes.filter((node) => visibleIds.has(node.id))
   const edges = (graphData?.edges ?? []).filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target))
@@ -573,7 +578,7 @@ function CampaignList() {
     <>
       <PageHeader title="Suspected campaigns." subtitle={mockMode ? 'Illustrative relationships are not proof of a shared identity.' : 'Campaign data returned by the backend.'} />
       {error && <div className="form-error" role="alert">Could not load campaigns: {error}</div>}
-      {loading ? <p role="status">Loading campaigns…</p> : campaigns.length ? <div className="campaign-grid">{campaigns.map((campaign) => <Link key={campaign.id} className="campaign-card" to={`/workspace/campaigns/${campaign.id}`}><span>{campaign.id.toUpperCase()}</span><h2>{campaign.label}</h2><p>{campaign.report_count} associated reports</p><b>Open investigation <ArrowRight size={16} /></b></Link>)}</div> : <div className="empty-state"><Network /><h2>No campaign data</h2></div>}
+      {loading ? <p role="status">Loading campaigns…</p> : error ? null : campaigns.length ? <div className="campaign-grid">{campaigns.map((campaign) => <Link key={campaign.id} className="campaign-card" to={`/workspace/campaigns/${campaign.id}`}><span>{campaign.id.toUpperCase()}</span><h2>{campaign.label}</h2><p>{campaign.report_count} associated reports</p><b>Open investigation <ArrowRight size={16} /></b></Link>)}</div> : <div className="empty-state"><Network /><h2>No campaigns available</h2></div>}
     </>
   )
 }
@@ -620,7 +625,7 @@ function ReportsArchive() {
       <PageHeader title="All reports." subtitle="Search and filter the submitted clue archive." />
       {error && <div className="form-error" role="alert">Could not load reports: {error}</div>}
       <div className="archive-tools"><label><Search size={16} /><input aria-label="Search reports or identifiers" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search reports or identifiers" /></label><select aria-label="Filter by category" value={category} onChange={(event: ChangeEvent<HTMLSelectElement>) => setCategory(event.target.value)}><option value="all">All categories</option><option value="internship">Internship</option><option value="phishing">Phishing</option><option value="rental">Rental</option><option value="payment">Payment</option><option value="event">Event</option><option value="other">Other</option></select><select aria-label="Filter by risk" value={risk} onChange={(event: ChangeEvent<HTMLSelectElement>) => setRisk(event.target.value)}><option value="all">All risk levels</option><option value="low">Low</option><option value="suspicious">Suspicious</option><option value="dangerous">Dangerous</option></select>{(query || category !== 'all' || risk !== 'all') && <button onClick={() => { setQuery(''); setCategory('all'); setRisk('all') }}>Clear</button>}</div>
-      <div className="reports-table-scroll"><table className="reports-table"><thead><tr><th scope="col">Report</th><th scope="col">Category</th><th scope="col">Risk</th><th scope="col">Campaign</th><th scope="col">Date</th></tr></thead><tbody>{loading ? <tr><td colSpan={5} role="status">Loading reports…</td></tr> : reports.map((report) => <tr key={report.id}><td><Link to={`/workspace/reports/${report.id}`}>{report.id}</Link><small>{report.text}</small></td><td>{report.category}</td><td><RiskBadge level={report.risk.level} /></td><td>{report.campaign_id ?? 'Unlinked'}</td><td>{new Date(report.created_at).toLocaleDateString()}</td></tr>)}{!loading && reports.length === 0 && <tr><td colSpan={5}><div className="empty-state"><Search /><h2>No reports match these filters</h2><p>Try clearing a category or risk filter.</p></div></td></tr>}</tbody></table></div>
+      <div className="reports-table-scroll"><table className="reports-table"><thead><tr><th scope="col">Report</th><th scope="col">Category</th><th scope="col">Risk</th><th scope="col">Campaign</th><th scope="col">Date</th></tr></thead><tbody>{loading ? <tr><td colSpan={5} role="status">Loading reports…</td></tr> : reports.map((report) => <tr key={report.id}><td><Link to={`/workspace/reports/${report.id}`}>{report.id}</Link><small>{report.text}</small></td><td>{report.category}</td><td><RiskBadge level={report.risk.level} /></td><td>{report.campaign_id ?? 'Unlinked'}</td><td>{new Date(report.created_at).toLocaleDateString()}</td></tr>)}{!loading && !error && reports.length === 0 && <tr><td colSpan={5}><div className="empty-state"><Search /><h2>No reports match these filters</h2><p>Try clearing a category or risk filter.</p></div></td></tr>}</tbody></table></div>
     </>
   )
 }
@@ -687,7 +692,7 @@ function ExtensionPage() {
       <PageHeader title="Browser extension." subtitle={`Local unpacked extension demonstration · ${mockMode ? 'Mock check service' : 'Live API'}`} />
       <div className="extension-grid">
         <section className="panel"><span>TEST A CONTROLLED URL</span><h2>Extension status preview</h2><label>Website URL<input type="url" value={url} onChange={(event) => setUrl(event.target.value)} /></label><button className="submit-report" onClick={check} disabled={checking}>{checking ? 'Checking…' : 'Check website'}</button>{error && <p role="alert" className="form-error">{error}</p>}{status && <div className={`check-result ${status.level}`}><strong>{status.known ? 'Previously reported website' : 'Previously unseen website · structural assessment'}</strong><RiskBadge level={status.level} /><strong>{status.score} / 100</strong>{status.reasons.map((reason) => <p key={reason}>{reason}</p>)}</div>}<p>Only the approved controlled demo URL is checked. A low result is not a guarantee of safety.</p></section>
-        <section className="panel"><span>LOCAL INSTALLATION</span><h2>Chrome unpacked extension</h2><ol><li>Configure the API and frontend origins in <code>extension/config.js</code>.</li><li>Open <code>chrome://extensions</code>.</li><li>Enable Developer mode.</li><li>Choose “Load unpacked” and select the repository's <code>extension</code> folder.</li><li>Open the controlled demo website and click the ScamGraph toolbar icon.</li></ol><p>The extension does not assess other sites or redirect navigation.</p></section>
+        <section className="panel"><span>LOCAL INSTALLATION</span><h2>Chrome unpacked extension</h2><ol><li>Configure the API and frontend origins in <code>extension/config.js</code>.</li><li>Open <code>chrome://extensions</code>.</li><li>Enable Developer mode.</li><li>Choose “Load unpacked” and select the repository's <code>extension</code> folder.</li><li>From the repository root, run <code>node demo_extension/server.mjs</code>.</li><li>Open <a href="http://127.0.0.1:4174/" target="_blank" rel="noreferrer">the local fixture website</a> and click the ScamGraph toolbar icon.</li></ol><p>The local site uses labelled fictional assessments. Suspicious and dangerous warnings appear in the toolbar popup.</p></section>
       </div>
     </>
   )

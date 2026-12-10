@@ -1,29 +1,9 @@
 # ScamGraph Chrome extension
 
-This Manifest V3 demonstration checks only the controlled URL `https://controlled.fake-demo.example/`. It does not intercept navigation, redirect users, or assess other websites. A low result is risk context, not a guarantee of safety; failed and unassessed checks are shown explicitly.
+The Manifest V3 extension checks the controlled HTTPS origin `https://controlled.fake-demo.example` and the fictional loopback fixture at `http://127.0.0.1:4174`. Start the fixture and load the extension using the [demo guide](../docs/DEMO_GUIDE.md).
 
-## Configure the services
+The service worker sends only the website origin and path to `/check`. Credentials, query parameters and fragments are stripped. The result is stored in Chrome session storage for the active tab and cleared on navigation or tab removal. Chrome grants a host match for loopback. The code restricts fixture checks to port 4174.
 
-Edit [`config.js`](./config.js) to set:
+The toolbar popup shows the assessed website, risk score, classification, prior-report status and any reasons returned by the service. Only suspicious and dangerous assessments show warning actions. **Leave website** takes the tab to a new-tab page. **Continue on this website** dismisses the warning for the current assessment without navigating. Low, unavailable and out-of-scope states remain explicit.
 
-- `apiBaseUrl`: the backend origin, default `http://localhost:8000`.
-- `frontendBaseUrl`: the frontend origin used by the report link, default `http://localhost:5173`.
-
-The backend base URL is also the default in `frontend/.env.example`. The frontend starts in mock mode; set `VITE_USE_MOCK_API=false` in a local `.env.local` only when the live API is available. Live failures do not switch to mock results.
-
-The `/check` response is `{ url, known, score, level, reasons }`. `known: true` is a previously reported website; `known: false` is a previously unseen website with a structural assessment, not a safe result. The popup distinguishes these assessments, unsupported scope, and API unavailability. Only `suspicious` and `dangerous` assessments receive warning badges; low results remain risk context and are not described as safe.
-
-Do not change `controlledDemoHost` without also updating the fixed allowlist in the workspace preview and the exact host permission in `manifest.json`. The manifest already grants only `http://localhost:8000/*` for the local API and the exact controlled demo host; no broad browsing permission is used. If you change the API host, update its exact manifest origin too. In production, use HTTPS. The service worker strips credentials, query strings, and fragments before sending `/check`, and only stores the sanitized origin and path in session state.
-
-## Install in Chrome
-
-1. Start the frontend with `cd frontend` and `npm run dev`.
-2. Start the backend at the configured API origin.
-3. In Chrome, open `chrome://extensions` and enable **Developer mode**.
-4. Choose **Load unpacked** and select `C:\Projects\Internal-hack\extension`.
-5. Open only the approved controlled demo site: `https://controlled.fake-demo.example/`.
-6. Open the ScamGraph toolbar icon to view the result. If the demo site or backend is unavailable, the extension reports that it could not assess the site.
-
-On any site outside the allowlist, the popup says **Not assessed** with an unsupported-scope explanation and the extension does not send its URL to the API. There is no separate interstitial warning page; warnings are shown in the toolbar badge and popup. A backend or malformed-response failure is shown as **Check unavailable**, never as a mock or low-risk result.
-
-The extension uses `activeTab` for the user-opened popup and `storage` for per-tab session results. Its only persistent host permissions are the exact controlled demo host and configured local API origin.
+The controlled HTTPS site uses `apiBaseUrl` in [config.js](config.js), defaulting to `http://localhost:8000`. The expected response is `{url, known, score, level, reasons}`. The loopback site uses its own explicitly labelled fixture response. The report link uses `frontendBaseUrl`, defaulting to `http://localhost:5173`. Update the scoped host permissions if the configured API host changes.

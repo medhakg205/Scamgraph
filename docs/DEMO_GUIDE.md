@@ -1,65 +1,59 @@
-# ScamGraph demo guide
+# ScamGraph demonstration guide
 
-Run these commands from the integration worktree in PowerShell.
+## Live API and frontend
 
-## Frontend
+Use two PowerShell terminals from the checkout. The API command creates a new temporary database and leaves existing databases intact. Set `SCAMGRAPH_SEED=0` for a blank database or `1` for ten fictional reports.
+
+```powershell
+python -m venv backend/.venv
+$python = (Resolve-Path backend/.venv/Scripts/python.exe).Path
+& $python -m pip install -r backend/requirements.txt -r role_b_detection/requirements.txt -r role_c_graph/requirements.txt
+& $python -m pip check
+$env:SCAMGRAPH_DB = Join-Path ([IO.Path]::GetTempPath()) ("scamgraph-demo-" + [guid]::NewGuid() + ".db")
+$env:SCAMGRAPH_SEED = '1'
+Set-Location backend
+& $python -m uvicorn main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+In the second terminal:
 
 ```powershell
 Set-Location frontend
 npm ci
-$env:VITE_USE_MOCK_API = 'true'
-npm run dev -- --strictPort
-```
-
-Open the Vite URL, normally `http://localhost:5173`. Open the workspace, review the dashboard counts, choose **New report**, then **Use demo message** and **Submit report**. Explain the score out of 100 using the listed reasons, then show the extracted indicator fields. Open **Network**, select an edge to read its connection reason, and try the payment and campaign filters. In **Campaigns**, open the illustrative campaign and one member report. The archive supports text and ID search and category and risk filters. Mock submissions are in memory and do not recalculate the sample graph or campaign.
-
-For live mode, stop Vite and start it again from `frontend` with these process-local settings. Existing environment files can stay as they are.
-
-```powershell
 $env:VITE_USE_MOCK_API = 'false'
-$env:VITE_API_BASE_URL = 'http://localhost:8000'
-npm run dev -- --strictPort
+$env:VITE_API_BASE_URL = 'http://127.0.0.1:8000'
+npm run dev -- --host 127.0.0.1 --strictPort
 ```
 
-Live mode reports API failures explicitly. An empty campaign list displays **No campaigns available**. Start Role A’s service separately when it is available and use its documented startup commands.
+Open [the workspace](http://127.0.0.1:5173/workspace). If the frontend shows an API error, check `http://127.0.0.1:8000/health` and confirm Vite is on port 5173. Retain the same `SCAMGRAPH_DB` variable to verify persistence across restarts. Run one API worker for a coherent in-memory graph and rate limiter. To switch to mock mode, stop Vite, set `VITE_USE_MOCK_API=true` in the terminal, and restart Vite. Mock changes stay in browser memory. Live failures are shown explicitly.
 
-## Controlled Chrome demo
+## Demonstration flow
 
-From the repository root in another terminal:
+For an exact scored walkthrough, start with a fresh database and `SCAMGRAPH_SEED=0`:
+
+1. Submit the first three entries in [the approved fictional scenarios](../backend/tests/manual_scenarios.json), using each entry's category, message and optional URL. The initial scores are **42**, **43**, and **69**. Reopen the first analysis to see **67** after genuine shared-payment evidence.
+2. Submit the fourth entry, the library reminder. It scores **0** and remains unlinked. To show duplicate handling, submit the seventh entry, then confirm the original is still **67** and the duplicate is unlinked.
+3. Open **Network**, select a shared-payment edge, zoom or pan, and choose **Fit to view**. The campaign contains the first three reports. Open a campaign member from **Campaigns** and find the same report in **All reports**.
+4. For a genuine Chrome warning, submit an internship report with the message `Pay the onboarding fee within 15 minutes to confirm your job.` and URL `http://127.0.0.1:4174/suspicious`. With the live extension configuration below, the known path shows **53/100 suspicious**. The separate `/low` resource is unseen and showed **37/100 low**. Use a clean QA database for these expected results.
+
+Risk is heuristic. A single urgent confirmation fee or credential request paired with coercion can warrant a suspicious warning. The score panel gives band-specific advice and explains the contribution categories. Reload an earlier analysis after related reports arrive to see the recalculated result. The same in-form retry uses one submission key, so retrying after a lost response returns the previously committed report. Campaign size and wording similarity do not add credibility to a live score. A shared indicator can link reports, but anonymous reporter independence remains unknown. A submission or controlled website can assess as low risk even where a demo fixture deliberately displays a warning.
+
+## Chrome
+
+Start the isolated fictional website from the repository root:
 
 ```powershell
 node demo_extension/server.mjs
 ```
 
-Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select this checkout’s `extension` directory. Pin ScamGraph from the extensions menu. If it was already loaded, click **Reload** on its card. Open `http://127.0.0.1:4174/` and choose a scenario, then click the ScamGraph toolbar icon.
+**Fixture demonstration.** In Chrome, open `chrome://extensions`, enable Developer mode, and load the checkout's `extension` directory unpacked. Open `http://127.0.0.1:4174/` and select the suspicious, dangerous, low, or unavailable fixture. Click ScamGraph's toolbar icon. Expand **View fixture reasons**, then try **Continue on this website** or **Leave website**. Open a different origin for **Not assessed**. The fixture uses assigned scores.
 
-- **Suspicious** shows an unseen structural assessment, a warning and a `?` badge. Expand **View fixture reasons**, then choose **Continue on this website**. Reopening the popup retains the assessment and hides the warning actions for that assessment.
-- **Dangerous** shows a previously reported fixture, a warning and a `!` badge. Choose **Leave website** to open a new-tab page in place of the test website.
-- **Low** shows a low-risk assessment without warning controls. **Unavailable** shows **Check unavailable**. Open `about:blank` for **Not assessed**.
-- To demonstrate sanitisation, open `http://127.0.0.1:4174/suspicious?token=fictional#test`. The fixture accepts the exact origin and path, so the result verifies that the query and fragment were stripped. Use fictional parameters only.
+**Live demonstration.** Copy the `extension` directory to a temporary folder, set `loopbackMode: 'live'`, `apiBaseUrl: 'http://127.0.0.1:8000'` and `frontendBaseUrl: 'http://127.0.0.1:5173'` in the copy's `config.js`, and load that copy in an isolated profile. Keep the site server running. The service worker sends checks to FastAPI at port 8000. Visit the exact path you submitted. The popup indicates whether that resource is known and displays the API's actual assessment. Credentials, query strings, and fragments are omitted from requests. Query-specific resources can appear unseen when those parameters are removed. Use fictional content only.
 
-The local server binds to loopback and publishes clearly labelled fictional responses. It has no forms, payment links or production storage. The toolbar popup is the warning surface. Navigation never redirects to a warning page. The loopback origin is checked in code at port 4174. Chrome host permissions cover the loopback host because its match patterns do not scope to a specific port.
+## Verification and limitations
 
-## Python modules
+Run the validator and Python tests from the repository root using the same virtual environment. Run frontend typecheck, lint, build, contract tests, extension checks, and npm audit from `frontend`. The independent dataset has 26 reports and is used for graph checks. The API uses a separate ten-report seed. See the [QA report](QA_REPORT.md) for results, model availability, and the remaining test gaps.
 
-From the repository root, reuse the ignored virtual environment or create it if absent.
+For the verified before/after scores, use the Prompt 016 section of the [QA report](QA_REPORT.md). If port 8000 is occupied, start your isolated API on an unused port and set that port in `VITE_API_BASE_URL` and the isolated extension copy’s `apiBaseUrl`. The QA replay used port 8026.
 
-```powershell
-if (-not (Test-Path role_c_graph/.venv/Scripts/python.exe)) { python -m venv role_c_graph/.venv }
-$python = '.\role_c_graph\.venv\Scripts\python.exe'
-& $python -m pip install -r role_b_detection/requirements.txt -r role_c_graph/requirements.txt
-& $python demo_data/validate_dataset.py
-& $python -m unittest discover -s role_b_detection -v
-& $python -m unittest discover -s role_c_graph -v
-& $python -c 'import json; import networkx as nx; from pathlib import Path; from role_c_graph.correlation import build_graph; from role_b_detection import analyze_url, detect_behaviour, score_report; reports=json.loads(Path("demo_data/reports.json").read_text(encoding="utf-8")); rows=[dict(r, risk=score_report(analyze_url(next(iter(r["indicators"]["urls"]), "")), [], None, detect_behaviour(r["text"]))) for r in reports]; graph=build_graph(rows, []); topology=nx.Graph(); topology.add_nodes_from(n["id"] for n in graph["nodes"]); topology.add_edges_from((e["source"], e["target"]) for e in graph["edges"]); print("Nodes, edges, isolated, campaigns:", len(graph["nodes"]), len(graph["edges"]), len(list(nx.isolates(topology))), len(graph["campaigns"])); print("Example assessed risk:", rows[0]["risk"])'
-```
-
-This short Python demo runs actual URL and behaviour scoring on fictional reports, then builds the exact-match graph. The separate combined pipeline verification also fed shared graph evidence back into scoring and produced 26 scored reports, 30 explained edges, five isolated reports and zero emitted campaigns. Role B’s 23 and Role C’s 11 tests passed. Windows Application Control blocked a model dependency on the demo host. The lexical fallback ran, and real embeddings remain unverified on this host.
-
-## Verified checks
-
-Chrome for Testing loaded the unpacked Manifest V3 extension and opened its action popup. The fixture checks passed for suspicious, dangerous, low, unavailable and unsupported states, including the Leave and Continue actions, reason disclosure, and URL sanitisation. The browser also passed the landing page and every workspace route in mock mode. A live-mode browser test used actual Python graph output as a fixture and verified 26 report nodes, 30 edges, an empty campaigns state and an explicit API error state. Frontend typecheck, lint, production build, seven API contract tests and extension syntax checks passed. npm audit reported zero vulnerabilities.
-
-## Demo fallback and handoff
-
-Show the **mock frontend** for submission, campaign navigation and report details. Show the **local extension fixture** for the warning experience. Run the **actual Python modules** separately for detection and graph output. The fetched branches have no runnable Role A API. The graph code in this demo checkpoint returns no campaigns. Role C published campaign clustering separately at `cc9ef4c`, and the fixture category mapping remains pending.
+The Prompt 017 section of the [QA report](QA_REPORT.md) records the process restart, exact scoring formula, and final release checks.

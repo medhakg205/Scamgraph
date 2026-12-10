@@ -1,8 +1,6 @@
 """Role C threat correlation (NetworkX + campaign clustering) wired into the backend."""
 import re
-from collections import Counter, defaultdict
-
-import networkx as nx
+from collections import Counter
 
 from app.utils import id_number
 from role_c_graph.correlation import build_graph as _role_c_build_graph
@@ -28,49 +26,13 @@ def build_graph(reports: list, similar_links: list) -> dict:
     base = _role_c_build_graph(reports, [])
     by_id = {r["id"]: r for r in reports}
 
-    pair_reasons = defaultdict(list)
+    edges = []
     for edge in base["edges"]:
         a, b = sorted((edge["source"], edge["target"]), key=id_number)
-        formatted = _format_reason(edge["reason"])
-        if formatted:
-            for part in formatted.split("; "):
-                if part not in pair_reasons[(a, b)]:
-                    pair_reasons[(a, b)].append(part)
-
-    for link in similar_links or []:
-        src = link.get("source")
-        dst = link.get("target")
-        if src in by_id and dst in by_id and src != dst:
-            key = tuple(sorted((src, dst), key=id_number))
-            reason = f"Similar wording ({link['similarity']:.0%})"
-            if reason not in pair_reasons[key]:
-                pair_reasons[key].append(reason)
-
-    edges = [
-        {"source": a, "target": b, "reason": "; ".join(reasons), "weight": len(reasons)}
-        for (a, b), reasons in pair_reasons.items()
-    ]
-
-    if not similar_links:
-        campaigns = base["campaigns"]
-    else:
-        nx_graph = nx.Graph()
-        nx_graph.add_nodes_from(by_id)
-        nx_graph.add_edges_from((e["source"], e["target"]) for e in edges)
-        components = sorted(
-            (sorted(comp, key=id_number) for comp in nx.connected_components(nx_graph) if len(comp) >= 2),
-            key=lambda ids: id_number(ids[0]),
-        )
-        campaigns = []
-        for n, ids in enumerate(components, start=1):
-            cid = f"c{n}"
-            top = [c for c, _ in Counter(by_id[i]["category"] for i in ids).most_common(3)]
-            campaigns.append({
-                "id": cid,
-                "label": f"Campaign {cid}: {', '.join(top)} ({len(ids)} reports)",
-                "report_ids": ids,
-                "report_count": len(ids),
-            })
+        reason = _format_reason(edge["reason"])
+        edges.append({"source": a, "target": b, "reason": reason,
+                      "weight": len(reason.split("; "))})
+    campaigns = base["campaigns"]
 
     # Enrich baseline Role C labels with category summary when not already formatted.
     enriched_campaigns = []
@@ -78,17 +40,18 @@ def build_graph(reports: list, similar_links: list) -> dict:
     for c in campaigns:
         ids = sorted(c["report_ids"], key=id_number)
         top = [cat for cat, _ in Counter(by_id[i]["category"] for i in ids if i in by_id).most_common(3)]
+        campaign_id = f"c-{ids[0]}"
         label = c["label"]
         if label.startswith("Suspected campaign") and top:
-            label = f"Campaign {c['id']}: {', '.join(top)} ({len(ids)} reports)"
+            label = f"Campaign {campaign_id}: {', '.join(top)} ({len(ids)} reports)"
         enriched_campaigns.append({
-            "id": c["id"],
+            "id": campaign_id,
             "label": label,
             "report_ids": ids,
             "report_count": len(ids),
         })
         for rid in ids:
-            campaign_of[rid] = c["id"]
+            campaign_of[rid] = campaign_id
 
     nodes = [
         {

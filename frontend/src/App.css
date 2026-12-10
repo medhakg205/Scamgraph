@@ -189,3 +189,29 @@
   #workspace .archive-tools label { min-width: 100%; }
   #workspace .archive-tools select, #workspace .archive-tools button { flex: 1; min-width: 0; }
 }
+
+#workspace .analysis-grid, #workspace .detail-grid { align-items: start; }
+#workspace .score-card { padding: 20px; text-align: center; }
+#workspace .score-card p { margin: 0; max-width: 29ch; font-size: .9rem; }
+#workspace .score-ring { background: radial-gradient(circle, white 58%, transparent 60%), conic-gradient(var(--risk-tone, var(--ocean)) var(--score), #b9d3de 0); }
+#workspace .risk-low { --risk-tone: #27744b; --risk-fill: #deefe3; }
+#workspace .risk-suspicious { --risk-tone: #a86900; --risk-fill: #fff1b8; }
+#workspace .risk-dangerous { --risk-tone: #a84d45; --risk-fill: #f8d9d5; }
+#workspace .evidence-panel + .reasons-panel { margin-top: 20px; }
+#workspace .assessment-group { margin-block: 12px; border-top: 1px solid #b9d3de; padding-top: 8px; }
+#workspace .assessment-group h3 { margin: 0; font-size: .95rem; }
+#workspace .reasons-panel ul { padding-inline-start: 20px; margin-block: 6px; }
+#workspace .assessment-note { margin-bottom: 0; color: #405c68; font-size: .9rem; }
+#workspace .network-toolbar { flex-wrap: wrap; }
+#workspace .graph-svg-scroll { height: clamp(310px, 58vw, 500px); overflow: hidden; }
+#workspace .graph-svg-scroll svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#workspace .graph-svg-scroll svg:active { cursor: grabbing; }
+#workspace .graph-canvas { min-height: unset; }
+#workspace .graph-legend { position: static; margin: 8px 12px 12px; flex-wrap: wrap; font-size: .75rem; }
+#workspace .graph-node .node-fill { fill: var(--risk-fill, white); }
+#workspace .graph-node .campaign-ring, #workspace .graph-node .selection-ring, #workspace .graph-node .isolation-ring { fill: none; pointer-events: none; }
+#workspace .graph-node .selection-ring { stroke: var(--ink); stroke-width: 4; }
+#workspace .graph-node .isolation-ring { stroke: #597481; stroke-width: 2; stroke-dasharray: 4 4; }
+#workspace .graph-canvas .weak-edge { stroke-dasharray: 7 5; }
+#workspace .graph-node text { pointer-events: none; }
+#workspace .graph-canvas :is(g, line):focus-visible { outline: 2px dashed var(--ocean); }

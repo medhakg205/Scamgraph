@@ -85,7 +85,7 @@ let nextMockReportId = mockReports.length + 1
 export interface DataProvider {
   listReports(): Promise<ScamReport[]>
   getReport(id: string): Promise<ScamReport | undefined>
-  submitReport(input: SubmitReportInput): Promise<ScamReport>
+  submitReport(input: SubmitReportInput, requestKey?: string): Promise<ScamReport>
   listCampaigns(): Promise<Campaign[]>
   getGraph(): Promise<GraphData>
   checkUrl(url: string): Promise<CheckResult>
@@ -238,10 +238,10 @@ export const apiProvider: DataProvider = {
   async getReport(id) {
     return parseReport(await request(`/reports/${encodeURIComponent(id)}`))
   },
-  async submitReport(input) {
+  async submitReport(input, requestKey) {
     return parseReport(await request('/reports', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(requestKey ? { 'Idempotency-Key': requestKey } : {}) },
       body: JSON.stringify(input),
     }))
   },

@@ -1,5 +1,6 @@
 importScripts('config.js')
 
+const pendingChecks = new Map()
 const tabKey = (tabId) => String(tabId)
 
 function safeTargetUrl(rawUrl) {
@@ -34,27 +35,37 @@ async function setTabResult(tabId, result) {
 
 async function checkTab(tabId, rawUrl, target) {
   const targetUrl = target.url
+  pendingChecks.get(tabId)?.abort()
+  const request = new AbortController()
+  pendingChecks.set(tabId, request)
   try {
     const response = await fetch(`${target.apiBaseUrl.replace(/\/+$/, '')}/check?url=${encodeURIComponent(targetUrl)}`, {
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(5000)]),
     })
     if (!response.ok) throw new Error(`Check failed: ${response.status}`)
     const result = parseCheckResult(await response.json())
     const currentTab = await chrome.tabs.get(tabId).catch(() => null)
-    if (currentTab?.url !== rawUrl) return
+    if (currentTab?.url !== rawUrl || pendingChecks.get(tabId) !== request) return
     await setTabResult(tabId, { status: 'complete', tabUrl: targetUrl, ...result })
+    if (pendingChecks.get(tabId) !== request) return
     await chrome.action.setBadgeText({ tabId, text: result.level === 'dangerous' ? '!' : result.level === 'suspicious' ? '?' : '' })
+    if (pendingChecks.get(tabId) !== request) return
     await chrome.action.setBadgeBackgroundColor({ tabId, color: result.level === 'dangerous' ? '#a84d45' : result.level === 'suspicious' ? '#d7a934' : '#115e80' })
   } catch {
     const currentTab = await chrome.tabs.get(tabId).catch(() => null)
-    if (currentTab?.url !== rawUrl) return
+    if (currentTab?.url !== rawUrl || pendingChecks.get(tabId) !== request) return
     await setTabResult(tabId, { status: 'api-unavailable', tabUrl: targetUrl })
+    if (pendingChecks.get(tabId) !== request) return
     await chrome.action.setBadgeText({ tabId, text: '?' })
+  } finally {
+    if (pendingChecks.get(tabId) === request) pendingChecks.delete(tabId)
   }
 }
 
 async function handleTabUpdate(tabId, changeInfo, tab) {
   if (changeInfo.url || changeInfo.status === 'loading') {
+    pendingChecks.get(tabId)?.abort()
+    pendingChecks.delete(tabId)
     await chrome.storage.session.remove(tabKey(tabId))
     await chrome.action.setBadgeText({ tabId, text: '' })
   }
@@ -75,6 +86,8 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 })
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  pendingChecks.get(tabId)?.abort()
+  pendingChecks.delete(tabId)
   void chrome.storage.session.remove(tabKey(tabId)).catch((error) => {
     console.error('ScamGraph could not clear the closed tab state.', error)
   })

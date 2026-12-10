@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft, ArrowRight, BarChart3, BookOpen, ChevronRight,
@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { ApiError, demoGraph, mockMode, provider } from './services'
 import type { CheckResult, GraphData, ScamReport, RiskLevel } from './types'
+import { networkLayout } from './network-layout'
 import PatternWaves from './components/PatternWaves.jsx'
 import './landing-book.css'
 import './App.css'
@@ -122,9 +123,9 @@ function Book() {
           </div>
         </div>
       </div>
-      <div className="readingcontrols"><button id="prevbook" aria-label="Previous page" onClick={() => move(page - 1)} disabled={page === 0}>←</button><span id="bookpage">{page ? `${String(page).padStart(2, '0')} / 04` : 'COVER / 04'}</span><div className="readingbar"><i id="bookfill" style={{ width: `${page * 25}%` }} /></div><button id="nextbook" aria-label="Next page" onClick={() => move(page + 1)} disabled={page === 4}>→</button></div>
+      <div className="readingcontrols"><button id="prevbook" aria-label="Previous page" onClick={() => move(page - 1)} disabled={turning || page === 0}>←</button><span id="bookpage">{page ? `${String(page).padStart(2, '0')} / 04` : 'COVER / 04'}</span><div className="readingbar"><i id="bookfill" style={{ width: `${page * 25}%` }} /></div><button id="nextbook" aria-label="Next page" onClick={() => move(page + 1)} disabled={turning || page === 4}>→</button></div>
       <div className="bookchaptername">{chapter.label}</div>
-      <div className="bookjump" aria-label="Jump to chapter">{chapters.map((item, index) => <button key={item.label} aria-current={page === index} onClick={() => move(index)}>{['Cover', '01 · Bait', '02 · Pattern', '03 · Reveal', '04 · Next move'][index]}</button>)}</div>
+      <div className="bookjump" aria-label="Jump to chapter">{chapters.map((item, index) => <button key={item.label} aria-current={page === index} disabled={turning} onClick={() => move(index)}>{['Cover', '01 · Bait', '02 · Pattern', '03 · Reveal', '04 · Next move'][index]}</button>)}</div>
       <div className="bookbottom"><span>TURN THE PAGE WITH THE ARROWS OR CHOOSE A CHAPTER</span><span>↓ SCROLL FOR THE INVESTIGATION</span></div>
     </section>
   )
@@ -388,22 +389,32 @@ function ReportForm() {
   const [url, setUrl] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const submissionPending = useRef(false)
+  const retry = useRef<{ payload: string; key: string } | null>(null)
   const [stage, setStage] = useState('Extracting evidence…')
   const navigate = useNavigate()
   const categories: ScamReport['category'][] = ['internship', 'phishing', 'rental', 'payment', 'event', 'other']
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!text.trim()) { setError('Describe the suspicious message before submitting.'); return }
+    if (submissionPending.current) return
+    if (text.trim().length < 5) { setError('Enter at least five characters before submitting.'); return }
     setError('')
+    submissionPending.current = true
     setSubmitting(true)
     setStage('Extracting evidence…')
-    window.setTimeout(() => setStage('Finding connections…'), 300)
+    const stageTimer = window.setTimeout(() => setStage('Finding connections…'), 300)
     try {
-      const report = await provider.submitReport({ category, text: text.trim(), url: url.trim() || undefined })
-      navigate(`/workspace/analysis/${encodeURIComponent(report.id)}`, { state: { report } })
+      const input = { category, text: text.trim(), url: url.trim() || undefined }
+      const payload = JSON.stringify(input)
+      if (retry.current?.payload !== payload) retry.current = { payload, key: crypto.randomUUID() }
+      const report = await provider.submitReport(input, retry.current.key)
+      retry.current = null
+      navigate(`/workspace/analysis/${encodeURIComponent(report.id)}`)
     } catch (reason: unknown) {
       setError(`Submission failed: ${errorText(reason)} Your text has been preserved.`)
     } finally {
+      window.clearTimeout(stageTimer)
+      submissionPending.current = false
       setSubmitting(false)
     }
   }
@@ -419,8 +430,8 @@ function ReportForm() {
         <div className="form-card">
           <span className="form-step">02 · THE CLUE</span>
           <h2>Paste the suspicious message</h2>
-          <textarea value={text} onChange={(event) => setText(event.target.value)} maxLength={2000} placeholder="Example: Pay a registration fee to confirm your internship…" />
-          <div className="field-footer">{mockMode && <button type="button" onClick={() => setText('Your internship is confirmed. Pay a registration fee to demohr@upi.')}>Use demo message</button>}<span>{text.length} / 2000</span></div>
+          <textarea value={text} onChange={(event) => setText(event.target.value)} maxLength={5000} placeholder="Example: Pay a registration fee to confirm your internship…" />
+          <div className="field-footer">{mockMode && <button type="button" onClick={() => setText('Your internship is confirmed. Pay a registration fee to demohr@upi.')}>Use demo message</button>}<span>{text.length} / 5000</span></div>
           <label>Optional URL<input type="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://example.example" /></label>
           {error && <div className="form-error" role="alert">{error}</div>}
           <button className="submit-report" type="submit" disabled={submitting}>{submitting ? stage : <>Submit report <ArrowRight size={18} /></>}</button>
@@ -431,33 +442,62 @@ function ReportForm() {
   )
 }
 
-function Analysis() {
-  const { id } = useParams()
-  const location = useLocation()
-  const stateReport = (location.state as { report?: ScamReport } | null)?.report
-  const [data, setData] = useState<ScamReport | undefined>(stateReport)
-  const [loading, setLoading] = useState(!stateReport)
-  const [error, setError] = useState('')
+const riskGuidance: Record<RiskLevel, string> = {
+  low: 'Low assessed risk. This does not guarantee safety. Verify unexpected requests through an official, independent channel.',
+  suspicious: 'Pause before sending money or information. Verify the request through an official channel you find independently.',
+  dangerous: 'Avoid paying, sharing credentials or using links in the message. Verify the request independently and report it if appropriate.',
+}
+
+function RiskScoreCard({ risk }: { risk: ScamReport['risk'] }) {
+  return <section className={`score-card risk-${risk.level}`}>
+    <span>ASSESSED RISK</span>
+    <div className="score-ring" style={{ '--score': `${risk.score * 3.6}deg` } as CSSProperties}><strong>{risk.score}</strong><small>/ 100</small></div>
+    <RiskBadge level={risk.level} />
+    <p>{riskGuidance[risk.level]}</p>
+  </section>
+}
+
+function AssessmentReasons({ risk, hasUrls }: { risk: ScamReport['risk']; hasUrls: boolean }) {
+  const groups = [
+    { title: 'Message behaviour', prefix: /^Message behaviour(?::| contributed)/ },
+    { title: 'URL structure', prefix: /^URL structure/ },
+    { title: 'Exact shared evidence', prefix: /^Exact shared evidence/ },
+    { title: 'Weak wording similarity', prefix: /^Weak wording similarity/ },
+  ]
+  const otherReasons = risk.reasons.filter(reason => !groups.some(group => group.prefix.test(reason)))
+  return <section className="panel reasons-panel">
+    <span>RISK REASONS</span><h2>What contributed to this score</h2>
+    {groups.map(({ title, prefix }) => {
+      const reasons = risk.reasons.filter(reason => prefix.test(reason))
+      return reasons.length ? <section className="assessment-group" key={title}><h3>{title}</h3>
+        <ul>{reasons.map((reason, index) => <li key={index}>{reason.replace(/^Message behaviour: |^Exact shared evidence: /, '')}</li>)}</ul>
+      </section> : null
+    })}
+    {otherReasons.length > 0 && <ul>{otherReasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>}
+    {hasUrls && !risk.reasons.some(reason => /^URL structure/.test(reason)) && <p>URL structure contributed no points.</p>}
+    <p className="assessment-note">These are heuristic risk points. URL reputation was not independently verified.</p>
+  </section>
+}
+
+function useReport(id: string | undefined) {
+  const [result, setResult] = useState<{ id: string; report?: ScamReport; error?: string }>()
   useEffect(() => {
+    if (!id) return
     let active = true
-    if (stateReport) {
-      setData(stateReport)
-      setLoading(false)
-      return () => { active = false }
-    }
-    if (!id) {
-      setLoading(false)
-      return () => { active = false }
-    }
-    provider.getReport(id).then((report) => {
-      if (active) setData(report)
+    provider.getReport(id).then(report => {
+      if (active) setResult({ id, report })
     }).catch((reason: unknown) => {
-      if (active) setError(errorText(reason))
-    }).finally(() => {
-      if (active) setLoading(false)
+      if (active) setResult({ id, error: errorText(reason) })
     })
     return () => { active = false }
-  }, [id, stateReport])
+  }, [id])
+  const current = result?.id === id ? result : undefined
+  return { report: current?.report, error: current?.error, loading: Boolean(id && !current) }
+}
+
+function Analysis() {
+  const { id } = useParams()
+  const { report: data, loading, error } = useReport(id)
   if (loading) return <p role="status">Loading analysis…</p>
   if (error) return <div className="form-error" role="alert">Could not load analysis: {error}</div>
   if (!data) return <div className="empty-state"><CircleAlert /><h2>Report not found</h2><Link to="/workspace/report">Submit another clue</Link></div>
@@ -465,15 +505,11 @@ function Analysis() {
     <>
       <PageHeader title="Analysis result." subtitle={`Report ${data.id}`} />
       <div className="analysis-grid">
-        <section className="score-card">
-          <span>RISK CONTEXT</span>
-          <div className="score-ring" style={{ '--score': `${data.risk.score * 3.6}deg` } as CSSProperties}><strong>{data.risk.score}</strong><small>/ 100</small></div>
-          <RiskBadge level={data.risk.level} />
-        </section>
-        <section className="panel reasons-panel"><span>WHY THIS REPORT NEEDS ATTENTION</span><h2>Explainable indicators</h2><div className="reason-list">{data.risk.reasons.map((reason) => <article key={reason}><ShieldCheck size={18} /><p>{reason}</p></article>)}</div></section>
+        <RiskScoreCard risk={data.risk} />
+        <AssessmentReasons risk={data.risk} hasUrls={data.indicators.urls.length > 0} />
       </div>
       <section className="panel evidence-panel"><span>EXTRACTED EVIDENCE</span><h2>Indicators found in the submitted text</h2><div className="indicator-grid">
-        {(Object.entries(data.indicators) as [string, string[]][]).map(([key, values]) => <article key={key}><b>{key.replace('_', ' ')}</b>{values.length ? values.map((value) => <code key={value}>{value}</code>) : <small>None detected</small>}</article>)}
+        {(Object.entries(data.indicators) as [string, string[]][]).map(([key, values]) => <article key={key}><b>{key.replace('_', ' ')}</b>{values.length ? values.map((value) => <code key={value}>{value}</code>) : <small>No indicators extracted</small>}</article>)}
       </div></section>
       <div className="result-actions"><Link className="outline-button" to={`/workspace/reports/${data.id}`}>View report details</Link>{data.campaign_id && <Link className="submit-report" to={`/workspace/campaigns/${data.campaign_id}`}>View suspected campaign <ArrowRight size={16} /></Link>}</div>
     </>
@@ -485,7 +521,11 @@ function NetworkExplorer() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState('')
-  const [selectedReason, setSelectedReason] = useState('')
+  const [edgeKey, setEdgeKey] = useState('')
+  const [camera, setCamera] = useState({ zoom: 1, x: 0, y: 0 })
+  const drag = useRef<{ x: number; y: number; scale: number; pointer: number } | null>(null)
+  const fit = () => setCamera({ zoom: 1, x: 0, y: 0 })
+  const zoom = (factor: number) => setCamera(view => ({ ...view, zoom: Math.min(4, Math.max(0.65, view.zoom * factor)) }))
   const [filter, setFilter] = useState('all')
   useEffect(() => {
     let active = true
@@ -521,20 +561,35 @@ function NetworkExplorer() {
       if (memberIds.has(target) && nodeTypeById.get(source) !== 'report') visibleIds.add(source)
     }
   }
-  const nodes = allNodes.filter((node) => visibleIds.has(node.id))
-  const edges = (graphData?.edges ?? []).filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target))
-  const nodeById = Object.fromEntries(allNodes.map((node) => [node.id, node]))
-  const graphColumns = Math.max(1, Math.ceil(Math.sqrt(nodes.length)))
-  const graphRows = Math.ceil(nodes.length / graphColumns)
-  const graphWidth = Math.max(700, graphColumns * 150 + 80)
-  const graphHeight = Math.max(410, graphRows * 112 + 80)
-  const positioned = nodes.map((node, index) => {
-    return {
-      ...node,
-      x: 70 + (index % graphColumns) * 150,
-      y: 65 + Math.floor(index / graphColumns) * 112,
-    }
-  })
+  const campaigns = graphData?.campaigns ?? []
+  const campaignByReport = new Map(campaigns.flatMap(campaign => campaign.report_ids.map(id => [id, campaign] as const)))
+  const nodes = allNodes.filter((node) => visibleIds.has(node.id)).sort((a, b) =>
+    (campaignByReport.get(a.id)?.id ?? '~').localeCompare(campaignByReport.get(b.id)?.id ?? '~'))
+  const isPayment = (edge: GraphData['edges'][number]) => /payment id(?:entifier)?/i.test(edge.reason)
+    || nodeTypeById.get(edge.source) === 'payment' || nodeTypeById.get(edge.target) === 'payment'
+  const keyFor = (edge: GraphData['edges'][number]) => JSON.stringify([edge.source, edge.target])
+  const edges = (graphData?.edges ?? []).filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target)
+    && (filter !== 'payment' || isPayment(edge)))
+  const connected = new Set(edges.flatMap(edge => [edge.source, edge.target]))
+  const nodeById = Object.fromEntries(nodes.map((node) => [node.id, node]))
+  const { width, height, positions } = networkLayout(nodes.length)
+  const viewWidth = width / camera.zoom
+  const viewHeight = height / camera.zoom
+  const positioned = nodes.map((node, index) => ({ ...node, ...positions[index] }))
+  const startPan = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (event.target !== event.currentTarget || event.button !== 0) return
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const scale = Math.max(viewWidth / bounds.width, viewHeight / bounds.height)
+    drag.current = { x: event.clientX, y: event.clientY, scale, pointer: event.pointerId }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+  const pan = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const previous = drag.current
+    if (!previous || previous.pointer !== event.pointerId) return
+    setCamera(view => ({ ...view, x: view.x - (event.clientX - previous.x) * previous.scale,
+      y: view.y - (event.clientY - previous.y) * previous.scale }))
+    drag.current = { ...previous, x: event.clientX, y: event.clientY }
+  }
   const wrapNodeLabel = (label: string) => {
     const chunks = label.trim().split(/\s+/).flatMap((word) => word.match(/.{1,10}/g) ?? [word])
     const lines: string[] = []
@@ -550,23 +605,61 @@ function NetworkExplorer() {
     return lines.length ? lines : ['Evidence']
   }
   const positionById = Object.fromEntries(positioned.map((node) => [node.id, node]))
-  const selectedEdge = graphData?.edges.find((edge) => edge.reason === selectedReason) ?? graphData?.edges.find((edge) => edge.source === selected || edge.target === selected)
+  const selectedEdge = edges.find(edge => keyFor(edge) === edgeKey)
+  const inspectedCampaign = campaignByReport.get(selected) ?? selectedCampaign
+  const campaignColors = ['#086c91', '#674697', '#23764e', '#92552f', '#5c6280']
+
   return (
     <>
       <PageHeader title="Evidence network." subtitle={mockMode ? 'Illustrative mock graph; shared evidence does not establish a common identity.' : 'Backend-provided graph evidence.'} />
-      <div className="network-toolbar"><label><Filter size={16} /><span>Filter</span><select value={filter} onChange={(event: ChangeEvent<HTMLSelectElement>) => { setFilter(event.target.value); setSelected(''); setSelectedReason('') }} aria-label="Filter graph"><option value="all">All evidence</option><option value="payment">Payment IDs</option>{graphData?.campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.label}</option>)}</select></label><button onClick={() => { setFilter('all'); setSelected(allNodes[0]?.id ?? ''); setSelectedReason('') }}>Reset selection</button></div>
+      <div className="network-toolbar"><label><Filter size={16} /><span>Filter</span><select value={filter} onChange={(event: ChangeEvent<HTMLSelectElement>) => { setFilter(event.target.value); setSelected(''); setEdgeKey(''); fit() }} aria-label="Filter graph"><option value="all">All evidence</option><option value="payment">Payment IDs</option>{graphData?.campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.label}</option>)}</select></label><button onClick={() => { setFilter('all'); setSelected(allNodes[0]?.id ?? ''); setEdgeKey(''); fit() }}>Reset selection</button><button type="button" onClick={() => zoom(1 / 1.25)} aria-label="Zoom out">−</button><button type="button" onClick={() => zoom(1.25)} aria-label="Zoom in">+</button><button type="button" onClick={fit}>Fit to view</button></div>
       <div className="network-layout">
         <section className="graph-canvas">
-          {loading ? <p className="graph-message" role="status">Loading graph evidence…</p> : error ? <p className="graph-message" role="alert">Could not load graph: {error}</p> : !nodes.length ? <p className="graph-message">No graph evidence is available.</p> : <div className="graph-svg-scroll"><svg width={graphWidth} height={graphHeight} viewBox={`0 0 ${graphWidth} ${graphHeight}`} role="img" aria-label="ScamGraph evidence network">
-            {edges.map((edge) => { const a = positionById[edge.source]; const b = positionById[edge.target]; if (!a || !b) return null; return <line key={`${edge.source}-${edge.target}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} onClick={() => { setSelected(edge.source); setSelectedReason(edge.reason) }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { setSelected(edge.source); setSelectedReason(edge.reason) } }} tabIndex={0} role="button" aria-label={`Connection: ${edge.reason}`} className={selectedEdge?.reason === edge.reason ? 'selected-edge' : ''} /> })}
-            {positioned.map((node) => {
+          {loading ? <p className="graph-message" role="status">Loading graph evidence…</p> : error ? <p className="graph-message" role="alert">Could not load graph: {error}</p> : !nodes.length ? <p className="graph-message">No graph evidence is available.</p> : <div className="graph-svg-scroll"><svg viewBox={`${(width - viewWidth) / 2 + camera.x} ${(height - viewHeight) / 2 + camera.y} ${viewWidth} ${viewHeight}`}
+            role="group" aria-label="ScamGraph evidence network" tabIndex={0}
+            onPointerDown={startPan} onPointerMove={pan} onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }}
+            onKeyDown={event => {
+              if (event.target !== event.currentTarget) return
+              const steps: Record<string, number[]> = { ArrowLeft: [-25, 0], ArrowRight: [25, 0], ArrowUp: [0, -25], ArrowDown: [0, 25] }
+              const delta = steps[event.key]
+              if (delta) {
+                event.preventDefault()
+                setCamera(view => ({ ...view, x: view.x + delta[0], y: view.y + delta[1] }))
+              }
+            }}>
+            {edges.map(edge => {
+              const a = positionById[edge.source], b = positionById[edge.target]
+              if (!a || !b) return null
+              const key = keyFor(edge)
+              const select = () => { setSelected(edge.source); setEdgeKey(key) }
+              const weak = /^similar wording|^weak wording/i.test(edge.reason)
+              return <line key={key} x1={a.x} y1={a.y} x2={b.x} y2={b.y} onClick={select}
+                onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select() } }}
+                tabIndex={0} role="button" aria-label={`Connection: ${edge.reason}`}
+                className={`${key === edgeKey ? 'selected-edge' : ''} ${weak ? 'weak-edge' : ''}`} />
+            })}
+            {positioned.map(node => {
               const labelLines = wrapNodeLabel(node.label)
-              return <g key={node.id} className={`graph-node ${node.type} ${selected === node.id ? 'selected' : ''}`} onClick={() => { setSelected(node.id); setSelectedReason('') }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { setSelected(node.id); setSelectedReason('') } }} tabIndex={0} role="button" aria-label={node.label}><title>{node.label}</title><circle cx={node.x} cy={node.y} r={node.type === 'payment' ? 55 : 38} /><text x={node.x} y={node.y + 4} textAnchor="middle">{labelLines.map((line, index) => <tspan key={`${node.id}-${index}`} x={node.x} dy={index === 0 ? -(labelLines.length - 1) * 7 : 14}>{line}</tspan>)}</text></g>
+              const risk = typeof node.risk === 'object' ? node.risk?.level : node.risk
+              const campaign = campaignByReport.get(node.id)
+              const isolated = !connected.has(node.id)
+              const select = () => { setSelected(node.id); setEdgeKey('') }
+              return <g key={node.id} className={`graph-node ${node.type} risk-${risk ?? 'unknown'}`}
+                onClick={select} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select() } }}
+                tabIndex={0} role="button" aria-pressed={selected === node.id}
+                aria-label={`${node.label}${campaign ? ', ' + campaign.label : isolated ? ', isolated in this view' : ''}`}>
+                <title>{node.label}</title>
+                {campaign && <circle className="campaign-ring" cx={node.x} cy={node.y} r={46}
+                  style={{ stroke: campaignColors[campaigns.indexOf(campaign) % campaignColors.length] }} />}
+                {(isolated || selected === node.id) && <circle className={selected === node.id ? 'selection-ring' : 'isolation-ring'} cx={node.x} cy={node.y} r={50} />}
+                <circle className="node-fill" cx={node.x} cy={node.y} r={39} />
+                <text x={node.x} y={node.y + 4} textAnchor="middle">{labelLines.map((line, index) => <tspan key={index} x={node.x} dy={index === 0 ? -(labelLines.length - 1) * 7 : 14}>{line}</tspan>)}</text>
+              </g>
             })}
           </svg></div>}
-          <div className="graph-legend"><span><i className="report-dot" /> Report node</span><span><i className="payment-dot" /> Other evidence node</span><span><i className="connection-dot" /> Connection</span></div>
+          <div className="graph-legend"><span>Fill shows assessed risk</span><span>Coloured ring shows campaign</span><span>Dashed ring shows isolation</span><span>Dashed edge shows weak wording</span></div>
         </section>
-        <aside className="inspector"><span>EVIDENCE INSPECTOR</span><h2>{nodeById[selected]?.label ?? 'Select evidence'}</h2>{selectedEdge ? <><b>Connection reason</b><p>{selectedEdge.reason}</p></> : <p>{selected ? `Evidence type: ${nodeById[selected]?.type ?? 'unknown'}` : 'Select a node or edge to inspect available evidence.'}</p>}{graphData?.campaigns[0] && <Link to={`/workspace/campaigns/${graphData.campaigns[0].id}`}>View {graphData.campaigns[0].id} campaign <ChevronRight size={15} /></Link>}</aside>
+        <aside className="inspector"><span>EVIDENCE INSPECTOR</span><h2>{nodeById[selected]?.label ?? 'Select evidence'}</h2>{selectedEdge ? <><b>Connection reason</b><p>{selectedEdge.reason}</p></> : <p>{selected ? `Evidence type: ${nodeById[selected]?.type ?? 'unknown'}` : 'Select a node or edge to inspect available evidence.'}</p>}{inspectedCampaign && <Link to={`/workspace/campaigns/${inspectedCampaign.id}`}>View {inspectedCampaign.id} campaign <ChevronRight size={15} /></Link>}</aside>
       </div>
     </>
   )
@@ -632,24 +725,7 @@ function ReportsArchive() {
 
 function ReportDetail() {
   const { id } = useParams()
-  const [report, setReport] = useState<ScamReport | undefined>()
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let active = true
-    if (!id) {
-      setLoading(false)
-      return
-    }
-    provider.getReport(id).then((result) => {
-      if (active) setReport(result)
-    }).catch((reason: unknown) => {
-      if (active) setError(errorText(reason))
-    }).finally(() => {
-      if (active) setLoading(false)
-    })
-    return () => { active = false }
-  }, [id])
+  const { report, loading, error } = useReport(id)
   if (loading) return <p role="status">Loading report…</p>
   if (error) return <div className="form-error" role="alert">Could not load report: {error}</div>
   if (!report) return <div className="empty-state"><h2>Report not found</h2><Link to="/workspace/reports">Back to archive</Link></div>
@@ -657,11 +733,11 @@ function ReportDetail() {
     <>
       <PageHeader title={`Report ${report.id}`} subtitle={`${report.category} · ${new Date(report.created_at).toLocaleString()}`} />
       <div className="detail-grid">
-        <section className="panel"><span>ORIGINAL SUBMITTED MESSAGE</span><h2>Sanitised text</h2><blockquote>{report.text}</blockquote><RiskBadge level={report.risk.level} /></section>
-        <section className="score-card"><span>RISK CONTEXT</span><div className="score-ring" style={{ '--score': `${report.risk.score * 3.6}deg` } as CSSProperties}><strong>{report.risk.score}</strong><small>/ 100</small></div></section>
+        <section className="panel"><span>ORIGINAL SUBMITTED MESSAGE</span><h2>Report text</h2><blockquote>{report.text}</blockquote><RiskBadge level={report.risk.level} /></section>
+        <RiskScoreCard risk={report.risk} />
       </div>
-      <section className="panel evidence-panel"><span>EXTRACTED INDICATORS</span><h2>Evidence available</h2><div className="indicator-grid">{(Object.entries(report.indicators) as [string, string[]][]).map(([key, values]) => <article key={key}><b>{key.replace('_', ' ')}</b>{values.length ? values.map((value) => <code key={value}>{value}</code>) : <small>None detected</small>}</article>)}</div></section>
-      <section className="panel reasons-panel"><span>RISK REASONS</span>{report.risk.reasons.map((reason) => <p key={reason}>• {reason}</p>)}</section>
+      <section className="panel evidence-panel"><span>EXTRACTED INDICATORS</span><h2>Evidence available</h2><div className="indicator-grid">{(Object.entries(report.indicators) as [string, string[]][]).map(([key, values]) => <article key={key}><b>{key.replace('_', ' ')}</b>{values.length ? values.map((value) => <code key={value}>{value}</code>) : <small>No indicators extracted</small>}</article>)}</div></section>
+      <AssessmentReasons risk={report.risk} hasUrls={report.indicators.urls.length > 0} />
       <div className="result-actions"><Link className="outline-button" to="/workspace/network">Explore in network</Link>{report.campaign_id && <Link className="submit-report" to={`/workspace/campaigns/${report.campaign_id}`}>View campaign <ArrowRight size={16} /></Link>}</div>
     </>
   )
@@ -674,6 +750,7 @@ function ExtensionPage() {
   const [error, setError] = useState('')
   const check = async () => {
     setError('')
+    setStatus(null)
     setChecking(true)
     try {
       const parsed = new URL(url)

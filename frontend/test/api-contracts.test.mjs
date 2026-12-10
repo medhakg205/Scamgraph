@@ -178,3 +178,21 @@ test('rejects malformed success and structured error responses', async () => {
     })
   })
 })
+
+test('network geometry centres small graphs and fits up to 26 nodes without overlaps', async () => {
+  const { networkLayout } = await import('../src/network-layout.ts')
+  for (const count of [0, 1, 2, 3, 10, 26]) {
+    const { width, height, positions } = networkLayout(count)
+    assert.equal(positions.length, count)
+    for (const [index, node] of positions.entries()) {
+      assert.ok(node.x >= 50 && node.y >= 50 && node.x <= width - 50 && node.y <= height - 50)
+      for (const other of positions.slice(index + 1)) assert.ok(Math.hypot(node.x - other.x, node.y - other.y) >= 100)
+    }
+    if (count >= 1 && count <= 3) {
+      const xs = positions.map(node => node.x)
+      const ys = positions.map(node => node.y)
+      assert.equal((Math.min(...xs) + Math.max(...xs)) / 2, width / 2)
+      assert.ok(Math.abs((Math.min(...ys) + Math.max(...ys)) / 2 - height / 2) <= 3)
+    }
+  }
+})

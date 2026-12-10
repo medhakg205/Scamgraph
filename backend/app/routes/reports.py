@@ -1,6 +1,6 @@
 from typing import List
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 
 from app import database as db, pipeline
 from app.errors import APIError
@@ -11,8 +11,8 @@ router = APIRouter(tags=["reports"])
 
 
 @router.post("/reports", response_model=Report, status_code=201, dependencies=[Depends(enforce_rate_limit)])
-def create_report(payload: ReportIn):
-    return pipeline.ingest_report(payload.category.value, payload.text, payload.url)
+def create_report(payload: ReportIn, idempotency_key: str | None = Header(default=None, pattern=r"^[A-Za-z0-9_-]{16,80}$")):
+    return pipeline.ingest_report(payload.category.value, payload.text, payload.url, idempotency_key)
 
 
 @router.get("/reports", response_model=List[Report])

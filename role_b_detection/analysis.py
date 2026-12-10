@@ -18,12 +18,6 @@ SCORING_WEIGHTS = {
     "shared_payment_id": 25,
     "shared_email": 10,
     "shared_url": 10,
-    "campaign_size_base": 20,
-    "campaign_size_step": 8,
-    "campaign_size_max": 40,
-    "weak_campaign_base": 10,
-    "weak_campaign_step": 5,
-    "weak_campaign_max": 25,
     "corroborated_score_cap": 100,
     "uncorroborated_score_cap": 69,
 }
@@ -169,18 +163,39 @@ _BEHAVIOUR_PATTERNS = (
         "upfront_fee",
         28,
         re.compile(
-            r"\b(?:registration|application|processing|enrollment|enrolment|interview|training|"
-            r"onboarding|reservation|security|refundable|holding|key|delivery|booking|"
-            r"confirmation|activation|(?:document\s+)?verification)\s+"
-            r"(?:fee|charge|deposit|payment)\b|\b(?:pay|send|transfer)\s+(?:an?\s+)?"
-            r"(?:upfront\s+)?(?:registration|application|processing|enrollment|enrolment|"
-            r"interview|training|onboarding|refundable|security|holding|key|delivery|"
-            r"booking|confirmation|activation|verification)?\s*(?:fee|deposit|charge)\b"
+            r"\b(?:pay|send|transfer|asked for|requests?|requires?|demand(?:s|ed)?|"
+            r"must pay|told me to pay)\b.{0,60}\b"
+            r"(?:registration fee|processing fee|application fee|reservation fee|interview fee|"
+            r"training fee|onboarding fee|booking fee|confirmation fee|verification fee|"
+            r"refundable deposit|advance deposit|upfront fee|activation fee|holding deposit|"
+            r"security deposit|refundable registration fee)\b"
             r"|\b(?:pay|transfer)\s+(?:to\s+(?:activate|reserve|release|confirm|hold)|"
-            r"for\s+mandatory\s+onboarding)\b",
+            r"for\s+mandatory\s+onboarding)\b"
+            r"|\b(?:pay|send|transfer)\s+(?:(?:rs\.?|inr|usd)\s*|[₹$]\s*)?\d[\d,]*"
+            r"(?:\s+(?:rupees|dollars))?\s+to\s+(?:get|be)\s+(?:shortlisted|selected|hired)\b",
             re.IGNORECASE,
         ),
         "Requests an upfront, deposit, or registration-related fee.",
+    ),
+    (
+        "advance_fee",
+        44,
+        re.compile(
+            r"\b(?:pay|send|transfer|deposit|provide)\b.{0,110}\b"
+            r"(?:to|before (?:you (?:can|will) )?)\s+(?:receive|release|unlock|collect|claim|access)\b"
+            r".{0,45}\b(?:funds?|money|payment|scholarship|grant|refund|prize|payout)\b"
+            r"|\b(?:pay|send|transfer|deposit)\b.{0,45}\b"
+            r"(?:refundable verification (?:amount|fee|payment)|scholarship release fee)\b",
+            re.I,
+        ),
+        "Requests an advance payment to release money or verify eligibility.",
+    ),
+    (
+        "time_pressure",
+        10,
+        re.compile(r"\b(?:within|in)\s+\d+\s+(?:minutes?|hours?)\b|"
+                   r"\b(?:act now|immediately|final warning|last chance)\b", re.I),
+        "Uses a short deadline or immediate pressure.",
     ),
     (
         "urgent_payment",
@@ -199,7 +214,7 @@ _BEHAVIOUR_PATTERNS = (
         "otp_request",
         28,
         re.compile(
-            r"\b(?:share|send|provide|tell|reply\s+with|forward|give|read\s+out|ask(?:ed)?(?:\s+me)?\s+for)\b"
+            r"\b(?:share|send|provide|tell|reply\s+with|forward|give|enter|submit|disclose|read\s+out|ask(?:ed)?(?:\s+me)?\s+for)\b"
             r".{0,45}\b(?:otp|one[- ]time\s+(?:password|code)|verification\s+code)\b",
             re.IGNORECASE,
         ),
@@ -209,8 +224,8 @@ _BEHAVIOUR_PATTERNS = (
         "credential_request",
         30,
         re.compile(
-            r"\b(?:share|send|provide|tell|enter|submit|reply\s+with|give|ask(?:ed)?(?:\s+me)?\s+for)\b"
-            r".{0,55}\b(?:password|bank(?:ing)?\s+(?:details|information|credentials)|account\s+(?:number|details)|card\s+details|"
+            r"\b(?:share|send|provide|tell|enter|submit|disclose|reply\s+with|give|ask(?:ed)?(?:\s+me)?\s+for)\b"
+            r".{0,55}\b(?:password|credentials|bank(?:ing)?\s+(?:details|information|credentials)|account\s+(?:number|details)|card\s+details|"
             r"cvv|pin)\b",
             re.IGNORECASE,
         ),
@@ -271,15 +286,53 @@ def detect_behaviour(text):
     indicators = []
     reasons = []
     score = 0
+    clauses = re.split(r"[;\n]+|[.!?]+(?=\s|$)|,?\s+\b(?:but|however|yet)\b", content)
     for name, points, pattern, reason in _BEHAVIOUR_PATTERNS:
-        if pattern.search(content):
-            indicators.append(name)
-            reasons.append(reason)
-            score += points
+        for clause in clauses:
+            if re.match(r"\s*(?:security awareness|training material|educational example)\b.{0,50}"
+                        r"\b(?:explains|describes|discusses)\b", clause, re.I):
+                continue
+            for match in pattern.finditer(clause):
+                prefix = clause[:match.start()]
+                if re.search(r"\b(?:never|do not|does not|don’t|don't|doesn't|no|not|avoid)\b"
+                             r"(?:\s+[\w’'-]+){0,6}\s*$", prefix, re.I):
+                    continue
+                if re.match(r"\s+(?:is|are|will be)\s+(?:not|never)\s+required", clause[match.end():], re.I):
+                    continue
+                if name == "upfront_fee" and re.match(
+                    r"\s+(?:is|are)\s+(?:listed|published|posted)\b", clause[match.end():], re.I
+                ):
+                    continue
+                indicators.append(name)
+                reasons.append(reason)
+                score += points
+                break
+            if name in indicators:
+                break
+    if "time_pressure" in indicators and (
+        "urgent_payment" in indicators or not set(indicators) & {
+            "otp_request", "credential_request", "coercive_threat", "upfront_fee",
+            "advance_fee", "suspicious_payment_method", "sensitive_personal_data",
+        }
+    ):
+        index = indicators.index("time_pressure")
+        indicators.pop(index)
+        reasons.pop(index)
+        score -= 10
+    if "advance_fee" in indicators and "upfront_fee" in indicators:
+        index = indicators.index("upfront_fee")
+        indicators.pop(index)
+        reasons.pop(index)
+        score -= 28
+    if {"otp_request", "credential_request"} <= set(indicators):
+        score -= 18  # One request for multiple secrets is overlapping evidence.
+    payment_context = bool(re.search(r"\b(?:internship|job|interview|scholarship|grant|"
+                                     r"funds|payout|reserved|registration|confirmation)\b", content, re.I))
     score = min(100, score)
     if not reasons:
         reasons.append("No targeted scam-behaviour pattern was detected.")
-    return {"indicators": indicators, "score": score, "reasons": reasons}
+    return {"indicators": indicators, "score": score, "reasons": reasons,
+            "payment_context": payment_context}
 
 
 def _record_parts(record):
@@ -501,17 +554,31 @@ def score_report(url_result, similar_links, campaign, behaviour_result=None):
     except (TypeError, ValueError):
         behaviour_score = 0
     behaviour_points = round(SCORING_WEIGHTS["behaviour_max"] * behaviour_score / 100)
+    behaviour = behaviour_result if isinstance(behaviour_result, dict) else {}
+    indicators = behaviour.get("indicators", [])
+    finding_ids = {item for item in indicators if isinstance(item, str)} if isinstance(indicators, list) else set()
+    # Floors replace the baseline contribution for strong combinations. They do
+    # not add the same evidence a second time.
+    if "advance_fee" in finding_ids:
+        behaviour_points = max(behaviour_points, 44)
+    if finding_ids & {"otp_request", "credential_request"} and finding_ids & {"coercive_threat", "time_pressure"}:
+        behaviour_points = max(behaviour_points, 48)
+    if behaviour.get("payment_context") and "urgent_payment" in finding_ids:
+        behaviour_points = max(behaviour_points, 42 if "upfront_fee" in finding_ids else 18)
     if behaviour_points:
         score += behaviour_points
-        indicators = behaviour_result.get("indicators", [])
-        summary = ", ".join(str(item) for item in dict.fromkeys(indicators)) if isinstance(indicators, list) else "behavioural indicators"
-        reasons.append(f"Behavioural indicators ({summary or 'detected'}) contributed {behaviour_points} points.")
+        reasons.append(f"Message behaviour contributed {behaviour_points} points.")
+        findings = behaviour.get("reasons", [])
+        if isinstance(findings, list):
+            reasons.extend(f"Message behaviour: {reason}" for reason in dict.fromkeys(
+                item for item in findings if isinstance(item, str) and item
+            ))
 
     similarity_points = round(_similarity_evidence(similar_links))
     if similarity_points:
         score += similarity_points
         reasons.append(
-            f"Semantically similar reports contributed {similarity_points} points as limited corroboration, not campaign proof."
+            f"Weak wording similarity contributed {similarity_points} points. It does not establish campaign membership."
         )
 
     evidence = _campaign_evidence(campaign)
@@ -527,33 +594,17 @@ def score_report(url_result, similar_links, campaign, behaviour_result=None):
             continue
         points = SCORING_WEIGHTS[weight_key] * min(len(values), 2)
         score += points
-        reasons.append(f"Campaign evidence includes a {label} ({points} points).")
+        reasons.append(f"Exact shared evidence: {label} across distinct reports contributed {points} points.")
         strong_campaign_evidence = strong_campaign_evidence or strong
-
-    report_count = campaign.get("report_count", 0) if isinstance(campaign, dict) else 0
-    if isinstance(report_count, bool) or not isinstance(report_count, int):
-        report_count = 0
-    if report_count >= 2:
-        if strong_campaign_evidence:
-            size_points = min(
-                SCORING_WEIGHTS["campaign_size_base"] + SCORING_WEIGHTS["campaign_size_step"] * (report_count - 2),
-                SCORING_WEIGHTS["campaign_size_max"],
-            )
-            score += size_points
-            reasons.append(f"Corroborated across {report_count} linked campaign reports ({size_points} points).")
-        elif evidence["email"] or evidence["url"]:
-            size_points = min(
-                SCORING_WEIGHTS["weak_campaign_base"] + SCORING_WEIGHTS["weak_campaign_step"] * (report_count - 2),
-                SCORING_WEIGHTS["weak_campaign_max"],
-            )
-            score += size_points
-            reasons.append(f"Linked across {report_count} reports by shared contact or URL ({size_points} points).")
 
     unrounded = max(0, score)
     cap_key = "corroborated_score_cap" if strong_campaign_evidence else "uncorroborated_score_cap"
     bounded = min(round(unrounded), SCORING_WEIGHTS[cap_key], 100)
     if bounded < round(unrounded):
-        reasons.append("Score capped at suspicious because no exact shared phone or payment identifier corroborates the report.")
+        if strong_campaign_evidence:
+            reasons.append(f"Combined contributions are capped at {bounded} points.")
+        else:
+            reasons.append("Score capped at suspicious because no exact shared phone or payment identifier corroborates the report.")
     if not reasons:
         reasons.append("No notable risk evidence was provided.")
     return {"score": int(bounded), "level": _level(int(bounded)), "reasons": reasons}

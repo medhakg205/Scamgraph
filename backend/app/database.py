@@ -2,7 +2,7 @@
 import json
 import os
 import sqlite3
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from typing import List, Optional
 
 from app import config
@@ -41,6 +41,14 @@ def init_db() -> None:
             """
         )
 
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS report_requests (
+                request_key TEXT PRIMARY KEY,
+                payload_hash TEXT NOT NULL,
+                report_id TEXT NOT NULL
+            )
+        """)
+
 
 def _to_dict(row: sqlite3.Row) -> dict:
     return {
@@ -55,9 +63,9 @@ def _to_dict(row: sqlite3.Row) -> dict:
     }
 
 
-def insert_report(category: str, text: str, indicators: dict, url_analysis: dict, created_at: str) -> str:
+def insert_report(category: str, text: str, indicators: dict, url_analysis: dict, created_at: str, *, connection=None) -> str:
     placeholder_risk = {"score": 0, "level": "low", "reasons": []}
-    with connect() as conn:
+    with (connect() if connection is None else nullcontext(connection)) as conn:
         cur = conn.execute(
             "INSERT INTO reports (category, text, indicators, url_analysis, risk, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?)",
@@ -69,22 +77,22 @@ def insert_report(category: str, text: str, indicators: dict, url_analysis: dict
     return report_id
 
 
-def update_derived(report_id: str, risk: dict, campaign_id: Optional[str]) -> None:
-    with connect() as conn:
+def update_derived(report_id: str, risk: dict, campaign_id: Optional[str], *, connection=None) -> None:
+    with (connect() if connection is None else nullcontext(connection)) as conn:
         conn.execute(
             "UPDATE reports SET risk = ?, campaign_id = ? WHERE id = ?",
             (json.dumps(risk), campaign_id, report_id),
         )
 
 
-def list_reports() -> List[dict]:
-    with connect() as conn:
+def list_reports(*, connection=None) -> List[dict]:
+    with (connect() if connection is None else nullcontext(connection)) as conn:
         rows = conn.execute("SELECT * FROM reports ORDER BY seq").fetchall()
     return [_to_dict(r) for r in rows]
 
 
-def get_report(report_id: str) -> Optional[dict]:
-    with connect() as conn:
+def get_report(report_id: str, *, connection=None) -> Optional[dict]:
+    with (connect() if connection is None else nullcontext(connection)) as conn:
         row = conn.execute("SELECT * FROM reports WHERE id = ?", (report_id,)).fetchone()
     return _to_dict(row) if row else None
 
@@ -96,5 +104,6 @@ def count_reports() -> int:
 
 def clear_all() -> None:
     with connect() as conn:
+        conn.execute("DELETE FROM report_requests")
         conn.execute("DELETE FROM reports")
         conn.execute("DELETE FROM sqlite_sequence WHERE name = 'reports'")

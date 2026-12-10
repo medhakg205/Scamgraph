@@ -1,4 +1,5 @@
 from app.ratelimit import RateLimiter
+from app.utils import level_for
 
 
 def post(client, category, text, url=None):
@@ -25,12 +26,12 @@ def test_create_report_shape(client):
 def test_shared_phone_links_reports_into_campaign(client):
     post(client, "internship", "Fake internship fee, call +91 90000 11111")
     r2 = post(client, "event", "Workshop payment demanded, helpline 90000 11111").json()
-    assert r2["campaign_id"] == "c1"
+    assert r2["campaign_id"] == "c-r1"
     graph = client.get("/graph").json()
     assert len(graph["nodes"]) == 2
     assert graph["edges"][0]["reason"].startswith("Shared phone number: +919000011111")
     assert graph["campaigns"][0]["report_count"] == 2
-    assert client.get("/reports/r1").json()["campaign_id"] == "c1"
+    assert client.get("/reports/r1").json()["campaign_id"] == "c-r1"
 
 
 def test_shortener_does_not_link_reports(client):
@@ -74,9 +75,9 @@ def test_check_unknown_url(client):
 def test_check_known_url(client):
     post(client, "phishing", "Fake KYC page http://secure-bank-kyc-verify.example/login")
     post(client, "phishing", "Same fake page again http://secure-bank-kyc-verify.example/login asked OTP")
-    body = client.get("/check", params={"url": "https://secure-bank-kyc-verify.example/other"}).json()
+    body = client.get("/check", params={"url": "http://secure-bank-kyc-verify.example/login"}).json()
     assert body["known"] is True
-    assert body["reasons"][0].startswith("Reported in 2")
+    assert body["reasons"][0].startswith("Matched 2 stored report")
 
 
 def test_check_invalid_url(client):
@@ -103,10 +104,12 @@ def test_graph_node_risk_shape_and_payment_identifier_edge(client):
     for node in graph["nodes"]:
         assert isinstance(node["risk"], dict)
         assert set(node["risk"]) == {"score", "level", "reasons"}
-        assert node["risk"]["level"] in ("suspicious", "dangerous")
+        assert 25 <= node["risk"]["score"] <= 69
+        assert node["risk"]["level"] == level_for(node["risk"]["score"])
     checked = client.get("/check", params={"url": "https://controlled.fake-demo.example/intern"}).json()
     assert checked["known"] is True
-    assert checked["level"] in ("suspicious", "dangerous")
+    assert checked["score"] == graph["nodes"][0]["risk"]["score"]
+    assert checked["level"] == level_for(checked["score"])
 
 
 def test_check_shared_service_requires_exact_url(client):

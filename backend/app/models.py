@@ -3,6 +3,8 @@ from typing import List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.extraction import normalize_url
+
 
 class Category(str, Enum):
     internship = "internship"
@@ -32,6 +34,8 @@ class ReportIn(BaseModel):
         if v is None:
             return None
         v = v.strip()
+        if v and normalize_url(v) is None:
+            raise ValueError("must be a valid HTTP or HTTPS URL")
         return v or None
 
 

@@ -22,8 +22,9 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="ScamGraph API", version="0.1.0", lifespan=lifespan)
 
-# Open CORS for the hackathon so the web app and the extension can both call us.
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+# The extension uses its API host permission; browser CORS is limited to Vite.
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+                   allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Idempotency-Key"])
 register_error_handlers(app)
 
 app.include_router(reports.router)

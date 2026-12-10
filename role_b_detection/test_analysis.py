@@ -180,7 +180,13 @@ class RiskScoringTests(unittest.TestCase):
         }
         result = score_report({}, [], campaign)
         self.assertEqual(result["score"], 49)
-        self.assertEqual(len([reason for reason in result["reasons"] if "Campaign evidence" in reason]), 2)
+        self.assertEqual(
+            result["reasons"],
+            [
+                "Exact shared evidence: shared phone number across distinct reports contributed 24 points.",
+                "Exact shared evidence: shared payment identifier across distinct reports contributed 25 points.",
+            ],
+        )
 
     def test_semantic_similarity_is_limited_and_duplicate_ids_do_not_stack(self):
         links = [

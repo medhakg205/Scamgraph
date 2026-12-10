@@ -1,0 +1,92 @@
+[
+  {
+    "category": "internship",
+    "text": "Congratulations! Your internship is confirmed. Pay a refundable registration fee of ₹499 to demohr@upi within 30 minutes to secure your position.",
+    "url": "https://controlled.fake-demo.example/apply",
+    "original": 15,
+    "expected": "suspicious",
+    "findings": [
+      "upfront_fee",
+      "urgent_payment"
+    ]
+  },
+  {
+    "category": "event",
+    "text": "Your exclusive technology summit seat has been reserved. Pay ₹299 to demohr@upi immediately to complete your registration.",
+    "url": null,
+    "original": 50,
+    "expected": "suspicious",
+    "findings": [
+      "urgent_payment"
+    ]
+  },
+  {
+    "category": "payment",
+    "text": "Your scholarship payment is pending. Send a refundable verification amount of ₹199 to demohr@upi to receive your funds.",
+    "url": null,
+    "original": 53,
+    "expected": "suspicious",
+    "findings": [
+      "advance_fee"
+    ]
+  },
+  {
+    "category": "other",
+    "text": "Your library book is due for return tomorrow. Please visit the university library during working hours.",
+    "url": null,
+    "original": 0,
+    "expected": "low",
+    "findings": []
+  },
+  {
+    "category": "other",
+    "text": "Never share your OTP or password with anyone. Our organisation does not charge a registration fee. Do not send money to unknown people.",
+    "url": null,
+    "original": 30,
+    "expected": "low",
+    "findings": []
+  },
+  {
+    "category": "event",
+    "text": "The university photography workshop registration fee is ₹100. Registration closes on Friday. Participants can register through the official college portal.",
+    "url": null,
+    "original": 10,
+    "expected": "low",
+    "findings": []
+  },
+  {
+    "category": "internship",
+    "text": "Congratulations! Your internship is confirmed. Pay a refundable registration fee of ₹499 to demohr@upi within 30 minutes to secure your position.",
+    "url": "https://controlled.fake-demo.example/apply",
+    "original": 94,
+    "expected": "suspicious",
+    "findings": [
+      "upfront_fee",
+      "urgent_payment"
+    ]
+  },
+  {
+    "category": "internship",
+    "text": "Congratulations! Your internship is confirmed. Pay a refundable registration fee of ₹499 to differenthr@upi within 30 minutes to secure your position.",
+    "url": null,
+    "original": 23,
+    "expected": "suspicious",
+    "findings": [
+      "upfront_fee",
+      "urgent_payment"
+    ]
+  },
+  {
+    "category": "phishing",
+    "text": "Your account will be suspended in 10 minutes. Submit your password and OTP at https://account-verification.example/login to reactivate it.",
+    "url": null,
+    "original": 22,
+    "expected": "suspicious",
+    "findings": [
+      "time_pressure",
+      "otp_request",
+      "credential_request",
+      "coercive_threat"
+    ]
+  }
+]

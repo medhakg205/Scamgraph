@@ -12,6 +12,7 @@ From the repository root in PowerShell, run:
 python -m venv role_c_graph/.venv
 role_c_graph/.venv/Scripts/python.exe -m pip install -r role_c_graph/requirements.txt
 role_c_graph/.venv/Scripts/python.exe demo_data/validate_dataset.py
+role_c_graph/.venv/Scripts/python.exe -m unittest discover -s role_b_detection -v
 role_c_graph/.venv/Scripts/python.exe -m unittest discover -s role_c_graph -v
 ```
 
@@ -68,10 +69,8 @@ added or campaigns merge, so they are suitable for a single graph snapshot.
 
 ## Integration
 
-- Pass `[]` for `similar_links` during exact matching. The argument is
-  currently ignored until Role B confirms the format and threshold. Exact
-  phone and payment matches independently create edges. Similar wording
-  cannot create an edge.
+- Pass `[]` for exact-only graph building. The standalone visualization's
+  exporter uses this mode.
 - Indicator matching is case-sensitive and uses the upstream representations
   as supplied. Agree on any additional normalization with the report owner.
 - Risk is passed through as supplied. The fixture uses `unknown` for
@@ -82,6 +81,67 @@ added or campaigns merge, so they are suitable for a single graph snapshot.
   a confirmed fraud operation.
 - The engine returns campaign membership in `campaigns`. Persisting a report's
   `campaign_id` is deferred to backend integration.
+
+### Proposed similarity interface
+
+Pass a list of `{"source": report_id, "target": report_id, "similarity": score}`
+records as the second argument to `build_graph`. IDs must match the reports in
+the same graph. Scores must be numeric and fall within the inclusive range
+from Role B's configured threshold (default `0.78`) to `1.0`. Invalid records,
+unknown IDs, and self-links are skipped. Duplicate pairs in either direction
+use the highest valid score.
+
+`find_graph_similarity_links(reports)` calls Role B's `find_similar` with each
+report and its remaining candidates, comparing every pair once. For callers
+that already have Role B results, `similarity_links_from_matches(matches_by_source,
+report_ids)` converts a mapping of source IDs to lists of
+`{"report_id": target_id, "similarity": score}` records.
+
+This PowerShell example uses the real demo graph and a mock Role B result.
+It exercises the adapter without loading a model.
+
+```powershell
+@'
+import json
+from pathlib import Path
+from role_c_graph.correlation import build_graph
+from role_c_graph.similarity import similarity_links_from_matches
+
+reports = json.loads(Path("demo_data/reports.json").read_text(encoding="utf-8"))
+matches = {"r17": [{"report_id": "r18", "similarity": 0.91}]}
+links = similarity_links_from_matches(matches, [report["id"] for report in reports])
+graph = build_graph(reports, links)
+for edge in graph["edges"]:
+    if "Supporting wording similarity" in edge["reason"]:
+        print(json.dumps(edge))
+'@ | role_c_graph/.venv/Scripts/python.exe -
+```
+
+The matching edge retains its original reason and adds one supporting note.
+
+```json
+{"source": "r17", "target": "r18", "reason": "Shared full URL https://form-builder.example/attendee-check. Supporting wording similarity (score 0.91)."}
+```
+
+To opt into Role B detection locally, install its dependencies.
+
+```powershell
+role_c_graph/.venv/Scripts/python.exe -m pip install -r role_b_detection/requirements.txt
+```
+
+Then replace the mock conversion with `find_graph_similarity_links(reports)`
+imported from `role_c_graph.similarity`. Role B loads its model lazily and may
+download it on the first comparison.
+If the model is unavailable or fails during inference, Role B warns and uses
+lexical fallback. The current result format carries no method metadata, so
+the graph describes either score as wording similarity. Comparing every
+pair has quadratic cost in the number of reports.
+
+Exact shared identifiers determine graph connectivity and campaign membership.
+Similarity adds a note to the existing edge reason field. Role B scoring can
+read the exact evidence from that reason, and its separate similarity score
+input uses the original per-report matches. The graph-wide format is proposed
+for team review before any production backend wiring.
 
 ## Standalone graph visualization
 

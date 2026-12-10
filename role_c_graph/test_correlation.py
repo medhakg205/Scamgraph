@@ -4,6 +4,7 @@ from copy import deepcopy
 from itertools import combinations
 from pathlib import Path
 
+from role_b_detection import score_report
 from role_c_graph.correlation import build_graph
 
 
@@ -190,10 +191,81 @@ class CorrelationInputTests(unittest.TestCase):
             ),
         }])
 
-    def test_wording_and_unconfirmed_similarity_cannot_create_an_edge(self):
+    def test_wording_and_malformed_similarity_input_cannot_create_an_edge(self):
         reports = [{"id": key, "text": "Complete the demo verification form."} for key in ("a", "b")]
         self.assertEqual(build_graph(reports, [])["edges"], [])
         self.assertEqual(build_graph(reports, object())["edges"], [])
+
+
+class SimilarityEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.reports = [
+            {"id": "a", "indicators": {"phones": ["+910000000001"]}},
+            {"id": "b", "indicators": {"phones": ["+910000000001"]}},
+            {"id": "c", "indicators": {"payment_ids": ["holding-desk@demo-pay.example"]}},
+            {"id": "d", "indicators": {"payment_ids": ["holding-desk@demo-pay.example"]}},
+            {"id": "isolated"},
+        ]
+        self.exact = build_graph(self.reports, [])
+
+    def test_annotations_keep_the_exact_reason_and_accept_the_threshold(self):
+        result = build_graph(self.reports, [
+            {"source": "b", "target": "a", "similarity": 0.78},
+        ])
+        self.assertEqual(result["edges"], [
+            {"source": "a", "target": "b",
+             "reason": "Shared phone number +910000000001. Supporting wording similarity (score 0.78)."},
+            self.exact["edges"][1],
+        ])
+        self.assertEqual(result["nodes"], self.exact["nodes"])
+        self.assertEqual(result["campaigns"], self.exact["campaigns"])
+
+    def test_duplicate_pairs_have_one_annotation_at_the_highest_score(self):
+        links = [
+            {"source": "a", "target": "b", "similarity": 0.8},
+            {"source": "b", "target": "a", "similarity": 0.94},
+            {"source": "a", "target": "b", "similarity": 0.94},
+        ]
+        result = build_graph(self.reports, links)
+        self.assertEqual(result, build_graph(self.reports, links[::-1]))
+        self.assertEqual(len(result["edges"]), 2)
+        reason = result["edges"][0]["reason"]
+        self.assertEqual(reason.count("Supporting wording similarity"), 1)
+        self.assertIn("(score 0.94)", reason)
+
+    def test_invalid_matches_leave_the_graph_unchanged(self):
+        invalid = [None, {}, "invalid", {"source": "a", "target": "b"}]
+        for score in (None, True, "0.99", -0.1, 0.7799, 1.01, float("nan"), float("inf")):
+            invalid.append({"source": "a", "target": "b", "similarity": score})
+        invalid.extend(
+            {"source": source, "target": target, "similarity": 0.99}
+            for source, target in (("a", "a"), ("a", "missing"), ("missing", "b"), ([], "b"), ("a", {}))
+        )
+        for link in invalid:
+            with self.subTest(link=link):
+                self.assertEqual(build_graph(self.reports, [link]), self.exact)
+        self.assertEqual(build_graph(self.reports, None), self.exact)
+
+    def test_similarity_cannot_join_campaigns_or_attach_isolates(self):
+        result = build_graph(self.reports, [
+            {"source": "b", "target": "c", "similarity": 1},
+            {"source": "a", "target": "isolated", "similarity": 0.99},
+        ])
+        self.assertEqual(result, self.exact)
+
+    def test_similarity_explanation_does_not_add_exact_identifier_risk(self):
+        exact_edge = self.exact["edges"][0]
+        annotated_edge = build_graph(self.reports, [
+            {"source": "a", "target": "b", "similarity": 0.91},
+        ])["edges"][0]
+        self.assertNotEqual(annotated_edge["reason"], exact_edge["reason"])
+        self.assertEqual(score_report(None, [], annotated_edge), score_report(None, [], exact_edge))
+
+        wording_reason = annotated_edge["reason"].removeprefix(exact_edge["reason"] + " ")
+        self.assertEqual(
+            score_report(None, [], {"reason": wording_reason}),
+            score_report(None, [], None),
+        )
 
 
 if __name__ == "__main__":

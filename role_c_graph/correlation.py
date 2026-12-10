@@ -7,6 +7,8 @@ from urllib.parse import urlsplit
 
 import networkx as nx
 
+from .similarity import normalize_similarity_links
+
 
 INDICATOR_LABELS = {
     "phones": "phone number",
@@ -32,8 +34,8 @@ def _identifies_url_resource(value):
 def build_graph(reports, similar_links):
     """Return JSON-ready report nodes, explained edges, and a campaign list.
 
-    `similar_links` is accepted but ignored until Role B confirms the format
-    and threshold. Campaigns represent connected groups of at least two reports.
+    Valid `source`, `target`, and `similarity` records annotate existing edges.
+    Exact shared indicators determine edges and suspected campaign membership.
     """
     graph = nx.Graph()
     reports_by_indicator = {kind: defaultdict(set) for kind in INDICATOR_LABELS}
@@ -68,6 +70,13 @@ def build_graph(reports, similar_links):
             for source, target in combinations(sorted(report_ids), 2):
                 graph.add_edge(source, target)
                 graph.edges[source, target].setdefault("evidence", []).append(reason)
+
+    for link in normalize_similarity_links(similar_links, graph):
+        source, target = link["source"], link["target"]
+        if graph.has_edge(source, target):
+            graph.edges[source, target]["evidence"].append(
+                f"Supporting wording similarity (score {link['similarity']})"
+            )
 
     campaign_members = sorted(
         sorted(component)

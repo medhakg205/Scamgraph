@@ -1,15 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft, ArrowRight, BarChart3, BookOpen, ChevronRight,
-  CircleAlert, Filter, Flag, LayoutDashboard, Network, Plus,
+  CircleAlert, Flag, LayoutDashboard, Network, Plus,
   House, Menu, Puzzle, Search, ShieldCheck, X,
 } from 'lucide-react'
 import { ApiError, demoGraph, mockMode, provider } from './services'
 import type { CheckResult, GraphData, ScamReport, RiskLevel } from './types'
+
 import PatternWaves from './components/PatternWaves.jsx'
 import './landing-book.css'
 import './App.css'
+
+const NetworkExplorer = lazy(() => import('./NetworkExplorer'))
 
 function SilkBackground() {
   return (
@@ -295,7 +298,7 @@ function WorkspaceLayout() {
           <Route index element={<Dashboard />} />
           <Route path="report" element={<ReportForm />} />
           <Route path="analysis/:id" element={<Analysis />} />
-          <Route path="network" element={<NetworkExplorer />} />
+          <Route path="network" element={<Suspense fallback={<p role="status">Loading graph evidence…</p>}><NetworkExplorer /></Suspense>} />
           <Route path="campaigns" element={<CampaignList />} />
           <Route path="campaigns/:id" element={<CampaignDetail />} />
           <Route path="reports" element={<ReportsArchive />} />
@@ -476,98 +479,6 @@ function Analysis() {
         {(Object.entries(data.indicators) as [string, string[]][]).map(([key, values]) => <article key={key}><b>{key.replace('_', ' ')}</b>{values.length ? values.map((value) => <code key={value}>{value}</code>) : <small>None detected</small>}</article>)}
       </div></section>
       <div className="result-actions"><Link className="outline-button" to={`/workspace/reports/${data.id}`}>View report details</Link>{data.campaign_id && <Link className="submit-report" to={`/workspace/campaigns/${data.campaign_id}`}>View suspected campaign <ArrowRight size={16} /></Link>}</div>
-    </>
-  )
-}
-
-function NetworkExplorer() {
-  const [graphData, setGraphData] = useState<GraphData | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [selected, setSelected] = useState('')
-  const [selectedReason, setSelectedReason] = useState('')
-  const [filter, setFilter] = useState('all')
-  useEffect(() => {
-    let active = true
-    provider.getGraph().then((data) => {
-      if (!active) return
-      setGraphData(data)
-      setSelected(data.nodes[0]?.id ?? '')
-    }).catch((reason: unknown) => {
-      if (active) setError(errorText(reason))
-    }).finally(() => {
-      if (active) setLoading(false)
-    })
-    return () => { active = false }
-  }, [])
-  const allNodes = graphData?.nodes ?? []
-  const nodeTypeById = new Map(allNodes.map((node) => [node.id, node.type]))
-  const selectedCampaign = graphData?.campaigns.find((campaign) => campaign.id === filter)
-  let visibleIds = new Set(allNodes.map((node) => node.id))
-  if (filter === 'payment') {
-    const paymentEdges = (graphData?.edges ?? []).filter((edge) => /payment id(?:entifier)?/i.test(edge.reason)
-      || nodeTypeById.get(edge.source) === 'payment'
-      || nodeTypeById.get(edge.target) === 'payment')
-    visibleIds = new Set(allNodes.filter((node) => node.type === 'payment').map((node) => node.id))
-    paymentEdges.forEach((edge) => {
-      visibleIds.add(edge.source)
-      visibleIds.add(edge.target)
-    })
-  } else if (selectedCampaign) {
-    const memberIds = new Set(selectedCampaign.report_ids)
-    visibleIds = new Set(memberIds)
-    for (const { source, target } of graphData?.edges ?? []) {
-      if (memberIds.has(source) && nodeTypeById.get(target) !== 'report') visibleIds.add(target)
-      if (memberIds.has(target) && nodeTypeById.get(source) !== 'report') visibleIds.add(source)
-    }
-  }
-  const nodes = allNodes.filter((node) => visibleIds.has(node.id))
-  const edges = (graphData?.edges ?? []).filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target))
-  const nodeById = Object.fromEntries(allNodes.map((node) => [node.id, node]))
-  const graphColumns = Math.max(1, Math.ceil(Math.sqrt(nodes.length)))
-  const graphRows = Math.ceil(nodes.length / graphColumns)
-  const graphWidth = Math.max(700, graphColumns * 150 + 80)
-  const graphHeight = Math.max(410, graphRows * 112 + 80)
-  const positioned = nodes.map((node, index) => {
-    return {
-      ...node,
-      x: 70 + (index % graphColumns) * 150,
-      y: 65 + Math.floor(index / graphColumns) * 112,
-    }
-  })
-  const wrapNodeLabel = (label: string) => {
-    const chunks = label.trim().split(/\s+/).flatMap((word) => word.match(/.{1,10}/g) ?? [word])
-    const lines: string[] = []
-    for (const chunk of chunks) {
-      const last = lines[lines.length - 1]
-      if (last && last.length + chunk.length + 1 <= 10) lines[lines.length - 1] = `${last} ${chunk}`
-      else lines.push(chunk)
-    }
-    if (lines.length > 3) {
-      lines.length = 3
-      lines[2] = `${lines[2].slice(0, 9)}…`
-    }
-    return lines.length ? lines : ['Evidence']
-  }
-  const positionById = Object.fromEntries(positioned.map((node) => [node.id, node]))
-  const selectedEdge = graphData?.edges.find((edge) => edge.reason === selectedReason) ?? graphData?.edges.find((edge) => edge.source === selected || edge.target === selected)
-  return (
-    <>
-      <PageHeader title="Evidence network." subtitle={mockMode ? 'Illustrative mock graph; shared evidence does not establish a common identity.' : 'Backend-provided graph evidence.'} />
-      <div className="network-toolbar"><label><Filter size={16} /><span>Filter</span><select value={filter} onChange={(event: ChangeEvent<HTMLSelectElement>) => { setFilter(event.target.value); setSelected(''); setSelectedReason('') }} aria-label="Filter graph"><option value="all">All evidence</option><option value="payment">Payment IDs</option>{graphData?.campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.label}</option>)}</select></label><button onClick={() => { setFilter('all'); setSelected(allNodes[0]?.id ?? ''); setSelectedReason('') }}>Reset selection</button></div>
-      <div className="network-layout">
-        <section className="graph-canvas">
-          {loading ? <p className="graph-message" role="status">Loading graph evidence…</p> : error ? <p className="graph-message" role="alert">Could not load graph: {error}</p> : !nodes.length ? <p className="graph-message">No graph evidence is available.</p> : <div className="graph-svg-scroll"><svg width={graphWidth} height={graphHeight} viewBox={`0 0 ${graphWidth} ${graphHeight}`} role="img" aria-label="ScamGraph evidence network">
-            {edges.map((edge) => { const a = positionById[edge.source]; const b = positionById[edge.target]; if (!a || !b) return null; return <line key={`${edge.source}-${edge.target}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} onClick={() => { setSelected(edge.source); setSelectedReason(edge.reason) }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { setSelected(edge.source); setSelectedReason(edge.reason) } }} tabIndex={0} role="button" aria-label={`Connection: ${edge.reason}`} className={selectedEdge?.reason === edge.reason ? 'selected-edge' : ''} /> })}
-            {positioned.map((node) => {
-              const labelLines = wrapNodeLabel(node.label)
-              return <g key={node.id} className={`graph-node ${node.type} ${selected === node.id ? 'selected' : ''}`} onClick={() => { setSelected(node.id); setSelectedReason('') }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { setSelected(node.id); setSelectedReason('') } }} tabIndex={0} role="button" aria-label={node.label}><title>{node.label}</title><circle cx={node.x} cy={node.y} r={node.type === 'payment' ? 55 : 38} /><text x={node.x} y={node.y + 4} textAnchor="middle">{labelLines.map((line, index) => <tspan key={`${node.id}-${index}`} x={node.x} dy={index === 0 ? -(labelLines.length - 1) * 7 : 14}>{line}</tspan>)}</text></g>
-            })}
-          </svg></div>}
-          <div className="graph-legend"><span><i className="report-dot" /> Report node</span><span><i className="payment-dot" /> Other evidence node</span><span><i className="connection-dot" /> Connection</span></div>
-        </section>
-        <aside className="inspector"><span>EVIDENCE INSPECTOR</span><h2>{nodeById[selected]?.label ?? 'Select evidence'}</h2>{selectedEdge ? <><b>Connection reason</b><p>{selectedEdge.reason}</p></> : <p>{selected ? `Evidence type: ${nodeById[selected]?.type ?? 'unknown'}` : 'Select a node or edge to inspect available evidence.'}</p>}{graphData?.campaigns[0] && <Link to={`/workspace/campaigns/${graphData.campaigns[0].id}`}>View {graphData.campaigns[0].id} campaign <ChevronRight size={15} /></Link>}</aside>
-      </div>
     </>
   )
 }

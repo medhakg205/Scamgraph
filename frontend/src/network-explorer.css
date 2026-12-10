@@ -1,0 +1,38 @@
+#workspace .network-graph-toolbar { flex-wrap: wrap; justify-content: flex-start; }
+#workspace .network-graph-toolbar label { display: flex; align-items: center; gap: 7px; min-width: 0; }
+#workspace .network-graph-toolbar select { max-width: min(100%, 260px); min-width: 0; }
+#workspace .network-viewport-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+#workspace .network-totals { margin: 0 0 12px; font-size: .92rem; }
+#workspace .network-explorer-layout { align-items: start; grid-template-columns: minmax(0, 1fr) minmax(250px, 300px); }
+#workspace .network-graph-panel { overflow: hidden; }
+#workspace .network-graph-stage { position: relative; height: clamp(340px, 53vh, 680px); }
+#workspace .network-graph-host { position: absolute; inset: 0; }
+#workspace .network-graph-stage .graph-message {
+  position: absolute; inset: 45% 14px auto; margin: 0; text-align: center; pointer-events: none;
+}
+#workspace .network-campaign-legend {
+  display: flex; flex-wrap: wrap; list-style: none; margin: 0; padding: 12px 16px;
+  gap: 8px 16px; border-top: 1px solid var(--ink); background: white;
+}
+#workspace .network-campaign-legend li { display: flex; align-items: center; gap: 6px; font-size: .83rem; }
+#workspace .network-campaign-legend i { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; }
+#workspace .network-neutral-dot { background: #586779; }
+#workspace #network-graph-help { font-size: .8rem; margin: 0; padding: 0 16px 14px; background: white; }
+#workspace .network-inspector { min-height: 175px; }
+#workspace .network-inspector h3 { font-size: 1rem; }
+#workspace .network-inspector ul { padding-left: 1.1rem; overflow-wrap: anywhere; }
+#workspace .network-inspector li { margin-bottom: .55rem; }
+#workspace .network-indicators { overflow-wrap: anywhere; }
+#workspace .network-indicators dt { font-weight: 750; }
+#workspace .network-indicators dd { margin: 3px 0 10px; }
+#workspace .network-indicators code { display: block; }
+#workspace .network-inspector .risk-badge.unknown { background: #e0e7ee; color: #213749; }
+#workspace .network-graph-toolbar :focus-visible { outline: 3px solid #075575; outline-offset: 2px; }
+@media (max-width: 880px) {
+  #workspace .network-explorer-layout { grid-template-columns: minmax(0, 1fr); }
+  #workspace .network-viewport-controls { margin-left: 0; }
+}
+@media (max-width: 520px) {
+  #workspace .network-graph-toolbar label { width: 100%; }
+  #workspace .network-graph-toolbar select { flex: 1; max-width: 100%; }
+}

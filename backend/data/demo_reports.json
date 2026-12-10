@@ -1,0 +1,12 @@
+[
+  {"category": "internship", "text": "Got an email offering a data analyst internship at TechNova. They asked for a Rs 1500 registration fee to confirm the offer. Contact HR on +91 90000 11111 or apply at https://apply-internship-portal.example/technova"},
+  {"category": "event", "text": "Registered for a free hackathon workshop, then was asked to pay a Rs 499 processing fee via UPI to techevents@upi. The helpline listed was 90000 11111.", "url": "http://event-register-now.example/workshop"},
+  {"category": "payment", "text": "Someone sent a payment request saying my internship fee was pending. Told me to pay techevents@upi urgently or lose my seat."},
+  {"category": "internship", "text": "Received a message that I was selected for an internship at TechNova and must pay a registration fee of Rs 1500 to confirm the offer. Visit https://apply-internship-portal.example/technova"},
+  {"category": "rental", "text": "Flat listed for rent in a good locality at a very cheap price. The owner says he is abroad and wants an advance deposit before showing the flat. Email owner.rentals@mailbox.example"},
+  {"category": "rental", "text": "Owner asked me to transfer Rs 20000 as advance deposit to hold the apartment and said keys will be couriered. Email owner.rentals@mailbox.example. Pay to rentholdings@upi"},
+  {"category": "phishing", "text": "SMS says my bank account will be blocked today unless I complete KYC at http://secure-bank-kyc-verify.example/login immediately. They asked for my OTP."},
+  {"category": "phishing", "text": "Got a WhatsApp message with a link http://secure-bank-kyc-verify.example/login saying my KYC has expired and my account is frozen."},
+  {"category": "other", "text": "Unknown caller claimed to be from a courier company and said a parcel was held. Asked me for my Aadhaar number."},
+  {"category": "rental", "text": "Listing wants me to pay a deposit to rentholdings@upi to reserve the flat before I visit it."}
+]

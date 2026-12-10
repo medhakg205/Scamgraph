@@ -18,6 +18,12 @@ SCORING_WEIGHTS = {
     "shared_payment_id": 25,
     "shared_email": 10,
     "shared_url": 10,
+    "campaign_size_base": 20,
+    "campaign_size_step": 8,
+    "campaign_size_max": 40,
+    "weak_campaign_base": 10,
+    "weak_campaign_step": 5,
+    "weak_campaign_max": 25,
     "corroborated_score_cap": 100,
     "uncorroborated_score_cap": 69,
 }
@@ -26,12 +32,19 @@ _SHORTENERS = {
     "bit.ly", "cutt.ly", "goo.gl", "is.gd", "ow.ly", "rebrand.ly",
     "t.co", "tinyurl.com",
 }
+_SUSPICIOUS_TLDS = {"xyz", "top", "click", "work", "loan", "online", "site", "icu", "buzz", "cfd"}
+_URL_LURE_KEYWORDS = (
+    "login", "verify", "kyc", "bank", "secure", "account", "update", "pay",
+    "free", "offer", "intern", "claim", "reward", "prize", "refund", "wallet",
+    "confirm", "deposit", "otp",
+)
 _BRAND_TOKENS = (
     "amazon", "apple", "facebook", "google", "instagram", "microsoft",
     "netflix", "paypal", "whatsapp",
 )
 _MODEL_CACHE = {}
 _MODEL_FAILURES = {}
+_EMBEDDING_CACHE = {}
 
 
 def _level(score):
@@ -71,8 +84,11 @@ def analyze_url(url):
         add(25, "The URL is malformed or contains an invalid port.")
 
     if parsed is not None:
-        if parsed.scheme.lower() not in {"http", "https"}:
+        scheme = parsed.scheme.lower()
+        if scheme not in {"http", "https"}:
             add(25, "The URL uses a non-web or unusual scheme.")
+        elif scheme == "http" and parsed.netloc and hostname:
+            add(12, "The URL uses unencrypted HTTP instead of HTTPS.")
         if not parsed.scheme or not parsed.netloc or not hostname:
             add(25, "The URL is malformed or has no hostname.")
         if any(character.isspace() for character in candidate):
@@ -100,6 +116,11 @@ def analyze_url(url):
                 add(15, "The hostname contains non-ASCII characters that may be hard to distinguish.")
             if re.search(r"%[0-9a-f]{2}", parsed.netloc, re.IGNORECASE):
                 add(20, "The hostname contains percent-encoded characters.")
+            if normalized_host.count("-") >= 2:
+                add(8, "The hostname contains multiple hyphens.")
+            tld = labels[-1] if len(labels) > 1 else ""
+            if tld in _SUSPICIOUS_TLDS:
+                add(15, f"Domain ends in .{tld}, a TLD common in throwaway scam sites.")
 
             for index, label in enumerate(labels[:-1]):
                 normalized_label = label.translate(str.maketrans({"0": "o", "1": "l", "3": "e", "5": "s"}))
@@ -120,6 +141,16 @@ def analyze_url(url):
 
             if normalized_host in _SHORTENERS:
                 add(10, "The URL uses a link-shortening service; its destination is unverified.")
+            else:
+                lure_hits = [
+                    kw for kw in _URL_LURE_KEYWORDS
+                    if kw in f"{normalized_host}{parsed.path}".lower()
+                ]
+                if lure_hits:
+                    add(
+                        min(10 * len(lure_hits), 25),
+                        "The URL contains high-risk lure terms: " + ", ".join(lure_hits[:4]) + ".",
+                    )
 
         encoded_separators = re.search(r"%(?:2f|5c|2e|40|00)", candidate, re.IGNORECASE)
         if encoded_separators or len(re.findall(r"%[0-9a-f]{2}", candidate, re.IGNORECASE)) >= 3:
@@ -136,16 +167,20 @@ def analyze_url(url):
 _BEHAVIOUR_PATTERNS = (
     (
         "upfront_fee",
-        22,
+        28,
         re.compile(
             r"\b(?:registration|application|processing|enrollment|enrolment|interview|training|"
-            r"onboarding|reservation|security|refundable|document\s+verification)\s+"
+            r"onboarding|reservation|security|refundable|holding|key|delivery|booking|"
+            r"confirmation|activation|(?:document\s+)?verification)\s+"
             r"(?:fee|charge|deposit|payment)\b|\b(?:pay|send|transfer)\s+(?:an?\s+)?"
             r"(?:upfront\s+)?(?:registration|application|processing|enrollment|enrolment|"
-            r"interview|training|onboarding|refundable|security)?\s*(?:fee|deposit|charge)\b",
+            r"interview|training|onboarding|refundable|security|holding|key|delivery|"
+            r"booking|confirmation|activation|verification)?\s*(?:fee|deposit|charge)\b"
+            r"|\b(?:pay|transfer)\s+(?:to\s+(?:activate|reserve|release|confirm|hold)|"
+            r"for\s+mandatory\s+onboarding)\b",
             re.IGNORECASE,
         ),
-        "Requests an upfront or registration-related fee.",
+        "Requests an upfront, deposit, or registration-related fee.",
     ),
     (
         "urgent_payment",
@@ -164,7 +199,7 @@ _BEHAVIOUR_PATTERNS = (
         "otp_request",
         28,
         re.compile(
-            r"\b(?:share|send|provide|tell|reply\s+with|forward|give|read\s+out)\b"
+            r"\b(?:share|send|provide|tell|reply\s+with|forward|give|read\s+out|ask(?:ed)?(?:\s+me)?\s+for)\b"
             r".{0,45}\b(?:otp|one[- ]time\s+(?:password|code)|verification\s+code)\b",
             re.IGNORECASE,
         ),
@@ -174,8 +209,8 @@ _BEHAVIOUR_PATTERNS = (
         "credential_request",
         30,
         re.compile(
-            r"\b(?:share|send|provide|tell|enter|submit|reply\s+with|give)\b"
-            r".{0,55}\b(?:password|bank(?:ing)?\s+(?:details|information|credentials)|account\s+number|card\s+details|"
+            r"\b(?:share|send|provide|tell|enter|submit|reply\s+with|give|ask(?:ed)?(?:\s+me)?\s+for)\b"
+            r".{0,55}\b(?:password|bank(?:ing)?\s+(?:details|information|credentials)|account\s+(?:number|details)|card\s+details|"
             r"cvv|pin)\b",
             re.IGNORECASE,
         ),
@@ -207,9 +242,9 @@ _BEHAVIOUR_PATTERNS = (
         "sensitive_personal_data",
         20,
         re.compile(
-            r"\b(?:send|share|provide|upload|submit|give)\b.{0,55}\b(?:social\s+security\s+"
+            r"\b(?:send|share|provide|upload|submit|give|ask(?:ed)?(?:\s+me)?\s+for)\b.{0,55}\b(?:social\s+security\s+"
             r"number|national\s+id|passport|date\s+of\s+birth|full\s+address|"
-            r"identity\s+documents?)\b",
+            r"identity\s+documents?|aadhaar(?:\s+number)?|pan\s+card)\b",
             re.IGNORECASE,
         ),
         "Requests sensitive personal or identity information.",
@@ -218,10 +253,10 @@ _BEHAVIOUR_PATTERNS = (
         "coercive_threat",
         16,
         re.compile(
-            r"\b(?:(?:pay|send|transfer|provide)\b.{0,40}\b(?:or|otherwise)\b.{0,60}\b"
-            r"(?:account|job|reservation|application)\b.{0,30}\b(?:suspended|cancelled|terminated)|"
-            r"unless\s+you\s+(?:pay|send|transfer|provide)|(?:account|job|reservation|"
-            r"application)\s+(?:will\s+be|is\s+being)\s+(?:suspended|cancelled|terminated)|"
+            r"\b(?:(?:pay|send|transfer|provide|complete)\b.{0,40}\b(?:or|otherwise)\b.{0,60}\b"
+            r"(?:account|job|reservation|application|seat)\b.{0,30}\b(?:suspended|cancelled|terminated|frozen|blocked|lose)|"
+            r"unless\s+(?:you|i)\s+(?:pay|send|transfer|provide|complete)|(?:account|job|reservation|"
+            r"application)\s+(?:will\s+be|is\s+being|has\s+been)\s+(?:suspended|cancelled|terminated|frozen|blocked)|"
             r"we\s+will\s+(?:report|arrest|prosecute))\b",
             re.IGNORECASE,
         ),
@@ -284,6 +319,18 @@ def _fallback_similarity(left, right):
     return max(overlap, sequence)
 
 
+def _encode_with_cache(model, model_name, texts):
+    cache_key_prefix = id(model)
+    uncached = [t for t in dict.fromkeys(texts) if (cache_key_prefix, model_name, t) not in _EMBEDDING_CACHE]
+    if uncached:
+        vectors = model.encode(uncached, normalize_embeddings=True)
+        for text, vec in zip(uncached, vectors):
+            _EMBEDDING_CACHE[(cache_key_prefix, model_name, text)] = (
+                vec.tolist() if hasattr(vec, "tolist") else list(vec)
+            )
+    return [_EMBEDDING_CACHE[(cache_key_prefix, model_name, t)] for t in texts]
+
+
 def find_similar(report, others, threshold=None, model_name=DEFAULT_MODEL_NAME):
     """Find similar report IDs with cosine similarity and a configurable threshold.
 
@@ -315,16 +362,16 @@ def find_similar(report, others, threshold=None, model_name=DEFAULT_MODEL_NAME):
         return []
 
     ids = list(candidates)
-    texts = [candidates[report_id] for report_id in ids]
+    texts = [candidates[cid] for cid in ids]
     model = _load_transformer_model(model_name)
     if model is not None:
         try:
-            vectors = model.encode([query, *texts], normalize_embeddings=True)
-            query_vector = vectors[0].tolist() if hasattr(vectors[0], "tolist") else vectors[0]
-            similarities = []
-            for vector in vectors[1:]:
-                candidate_vector = vector.tolist() if hasattr(vector, "tolist") else vector
-                similarities.append(sum(a * b for a, b in zip(query_vector, candidate_vector)))
+            vectors = _encode_with_cache(model, model_name, [query, *texts])
+            query_vector = vectors[0]
+            similarities = [
+                sum(a * b for a, b in zip(query_vector, candidate_vector))
+                for candidate_vector in vectors[1:]
+            ]
         except Exception as error:
             warnings.warn(
                 f"Sentence Transformer comparison failed ({error}); using lexical-only fallback.",
@@ -407,15 +454,24 @@ def _campaign_evidence(campaign):
             reason_values.append(value)
         elif isinstance(value, (list, tuple)):
             reason_values.extend(item for item in value if isinstance(item, str))
-    for match in re.finditer(
-        r"shared\s+(phone\s+number|payment\s+identifier|email\s+address|full\s+url)\s*([^.;]*)",
-        " ".join(reason_values),
-        re.IGNORECASE,
-    ):
-        label = match.group(1).lower()
-        kind = "phone" if label.startswith("phone") else "payment_id" if label.startswith("payment") else "email" if label.startswith("email") else "url"
-        value = match.group(2).strip()
-        evidence[kind].add(value or "reported shared indicator")
+    for entry in reason_values:
+        for part in re.split(r"(?:\.\s+|;\s+)", entry):
+            match = re.match(
+                r"^\s*shared\s+(phone\s+number|payment\s+(?:identifier|id)|email\s+address|full\s+url|website)\s*:?\s*(.*)$",
+                part.strip().rstrip("."),
+                re.IGNORECASE,
+            )
+            if not match:
+                continue
+            label = match.group(1).lower()
+            kind = (
+                "phone" if label.startswith("phone")
+                else "payment_id" if label.startswith("payment")
+                else "email" if label.startswith("email")
+                else "url"
+            )
+            value = match.group(2).strip()
+            evidence[kind].add(value or "reported shared indicator")
     return evidence
 
 
@@ -473,6 +529,25 @@ def score_report(url_result, similar_links, campaign, behaviour_result=None):
         score += points
         reasons.append(f"Campaign evidence includes a {label} ({points} points).")
         strong_campaign_evidence = strong_campaign_evidence or strong
+
+    report_count = campaign.get("report_count", 0) if isinstance(campaign, dict) else 0
+    if isinstance(report_count, bool) or not isinstance(report_count, int):
+        report_count = 0
+    if report_count >= 2:
+        if strong_campaign_evidence:
+            size_points = min(
+                SCORING_WEIGHTS["campaign_size_base"] + SCORING_WEIGHTS["campaign_size_step"] * (report_count - 2),
+                SCORING_WEIGHTS["campaign_size_max"],
+            )
+            score += size_points
+            reasons.append(f"Corroborated across {report_count} linked campaign reports ({size_points} points).")
+        elif evidence["email"] or evidence["url"]:
+            size_points = min(
+                SCORING_WEIGHTS["weak_campaign_base"] + SCORING_WEIGHTS["weak_campaign_step"] * (report_count - 2),
+                SCORING_WEIGHTS["weak_campaign_max"],
+            )
+            score += size_points
+            reasons.append(f"Linked across {report_count} reports by shared contact or URL ({size_points} points).")
 
     unrounded = max(0, score)
     cap_key = "corroborated_score_cap" if strong_campaign_evidence else "uncorroborated_score_cap"

@@ -29,11 +29,18 @@ def _identifies_url_resource(value):
         return False
 
 
+def _natural_id_key(report_id):
+    """Sort IDs like 'r2' before 'r10' while remaining deterministic for arbitrary strings."""
+    if isinstance(report_id, str) and report_id.startswith("r") and report_id[1:].isdigit():
+        return (0, int(report_id[1:]), report_id)
+    return (1, 0, str(report_id))
+
+
 def build_graph(reports, similar_links):
     """Return JSON-ready report nodes, explained edges, and a campaign list.
 
     `similar_links` is accepted but ignored until Role B confirms the format
-    and threshold. Campaign clustering is a later task.
+    and threshold. Campaigns represent connected groups of at least two reports.
     """
     graph = nx.Graph()
     reports_by_indicator = {kind: defaultdict(set) for kind in INDICATOR_LABELS}
@@ -65,9 +72,14 @@ def build_graph(reports, similar_links):
     for kind, report_ids_by_value in reports_by_indicator.items():
         for value, report_ids in sorted(report_ids_by_value.items()):
             reason = f"Shared {INDICATOR_LABELS[kind]} {value}"
-            for source, target in combinations(sorted(report_ids), 2):
+            for source, target in combinations(sorted(report_ids, key=_natural_id_key), 2):
                 graph.add_edge(source, target)
                 graph.edges[source, target].setdefault("evidence", []).append(reason)
+
+    campaign_members = sorted(
+        (sorted(component, key=_natural_id_key) for component in nx.connected_components(graph) if len(component) >= 2),
+        key=lambda members: _natural_id_key(members[0]),
+    )
 
     return {
         "nodes": [{"id": report_id, **data} for report_id, data in graph.nodes(data=True)],
@@ -75,5 +87,13 @@ def build_graph(reports, similar_links):
             {"source": source, "target": target, "reason": ". ".join(data["evidence"]) + "."}
             for source, target, data in graph.edges(data=True)
         ],
-        "campaigns": [],
+        "campaigns": [
+            {
+                "id": f"c{number}",
+                "label": f"Suspected campaign {number}",
+                "report_ids": members,
+                "report_count": len(members),
+            }
+            for number, members in enumerate(campaign_members, start=1)
+        ],
     }

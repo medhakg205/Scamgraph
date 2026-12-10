@@ -505,7 +505,7 @@ function NetworkExplorer() {
   const selectedCampaign = graphData?.campaigns.find((campaign) => campaign.id === filter)
   let visibleIds = new Set(allNodes.map((node) => node.id))
   if (filter === 'payment') {
-    const paymentEdges = (graphData?.edges ?? []).filter((edge) => /payment identifier/i.test(edge.reason)
+    const paymentEdges = (graphData?.edges ?? []).filter((edge) => /payment id(?:entifier)?/i.test(edge.reason)
       || nodeTypeById.get(edge.source) === 'payment'
       || nodeTypeById.get(edge.target) === 'payment')
     visibleIds = new Set(allNodes.filter((node) => node.type === 'payment').map((node) => node.id))

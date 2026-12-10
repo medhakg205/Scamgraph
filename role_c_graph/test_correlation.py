@@ -45,6 +45,18 @@ class DemoCorrelationTests(unittest.TestCase):
         for pair in expected:
             self.assertTrue(self.reasons_by_pair[pair].startswith("Shared phone number "))
 
+    def test_campaign_membership_matches_demo_fixture(self):
+        campaigns = self.result["campaigns"]
+        self.assertEqual(
+            {campaign["id"]: set(campaign["report_ids"]) for campaign in campaigns},
+            {campaign_id: set(members)
+             for campaign_id, members in self.expected["campaigns"].items()},
+        )
+        self.assertEqual([campaign["report_count"] for campaign in campaigns], [7, 7, 7])
+        members = {report_id for campaign in campaigns for report_id in campaign["report_ids"]}
+        unassigned = {node["id"] for node in self.result["nodes"]} - members
+        self.assertEqual(unassigned, set(self.expected["unrelated_report_ids"]))
+
     def test_shared_payment_identifiers(self):
         members = set(self.expected["campaigns"]["c2"])
         expected = {

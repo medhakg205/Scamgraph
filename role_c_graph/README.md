@@ -17,7 +17,8 @@ role_c_graph/.venv/Scripts/python.exe -m unittest discover -s role_c_graph -v
 
 The virtual environment and pinned NetworkX dependency are scoped to Role C.
 The tests use Python's built-in `unittest`. The existing fictional dataset
-produces 26 nodes and 30 edges, with five isolated reports.
+produces 26 nodes, 30 edges, three suspected campaigns of seven reports
+each, and five isolated reports.
 
 ## How correlation works
 
@@ -39,13 +40,26 @@ URL checking reads the supplied strings locally.
 
 ## Integration
 
-- Pass `[]` for `similar_links` during exact matching. The argument is
-  currently ignored until Role B confirms the format and threshold. Exact
-  phone and payment matches independently create edges. Similar wording
-  cannot create an edge.
+- Pass `[]` for exact matching, or pass graph-wide links such as
+  `{"source": "r17", "target": "r18", "similarity": 0.91}`. Each valid match
+  adds supporting wording evidence when the report pair already shares an
+  exact identifier. Exact edges determine all campaign memberships. Reports
+  are ordered naturally in campaigns, so `r2` comes before `r10`.
 - Indicator matching is case-sensitive and uses the upstream representations
   as supplied. Agree on any additional normalization with the report owner.
 - Risk is passed through as supplied. The fixture uses `unknown` for
   pending scoring, while the handoff lists `low`, `suspicious`, and
   `dangerous`. Confirm how to represent pending risk before API integration.
-- `campaigns` is an empty list until the campaign clustering task.
+### Wording evidence handoff
+
+`similarity_links_from_matches(matches_by_source, report_ids)` converts
+Role B's per-report `{"report_id": ..., "similarity": ...}` results into
+graph-wide links. `find_graph_similarity_links(reports)` runs Role B's
+matcher on each report pair once. The backend already collects matching
+pairs in its pipeline and passes them through its graph wrapper.
+
+The graph validates report IDs and numeric scores, skips self-matches, and
+keeps the highest valid score per pair. The default threshold is Role B's
+`0.78`. The backend supplies its configured `SCAMGRAPH_SIMILARITY` threshold.
+The match records carry no model provenance. The graph labels either a
+Transformer or lexical fallback score as wording similarity.

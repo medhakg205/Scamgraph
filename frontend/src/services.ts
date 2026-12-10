@@ -273,13 +273,21 @@ export const apiProvider: DataProvider = {
       } else if (node.risk !== undefined) {
         throw new Error('Invalid API response: graph node risk level is invalid.')
       }
-      return { id: node.id, label: node.label, type: node.type, ...(node.risk !== undefined ? { risk } : {}) }
+      return {
+        id: node.id, label: node.label, type: node.type,
+        ...(node.risk !== undefined ? { risk } : {}),
+        ...(isReportCategory(node.category) || node.category === null ? { category: node.category } : {}),
+        ...(typeof node.campaign_id === 'string' || node.campaign_id === null ? { campaign_id: node.campaign_id } : {}),
+      }
     })
     const edges = response.edges.map((edge): GraphData['edges'][number] => {
       if (!isRecord(edge) || typeof edge.source !== 'string' || typeof edge.target !== 'string' || typeof edge.reason !== 'string') {
         throw new Error('Invalid API response: graph contains an invalid edge.')
       }
-      return { source: edge.source, target: edge.target, reason: edge.reason }
+      return {
+        source: edge.source, target: edge.target, reason: edge.reason,
+        ...(typeof edge.weight === 'number' && Number.isInteger(edge.weight) && edge.weight > 0 ? { weight: edge.weight } : {}),
+      }
     })
     const nodeIds = new Set(nodes.map((node) => node.id))
     if (edges.some((edge) => !nodeIds.has(edge.source) || !nodeIds.has(edge.target))) {

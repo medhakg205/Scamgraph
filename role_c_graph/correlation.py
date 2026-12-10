@@ -33,7 +33,7 @@ def build_graph(reports, similar_links):
     """Return JSON-ready report nodes, explained edges, and a campaign list.
 
     `similar_links` is accepted but ignored until Role B confirms the format
-    and threshold. Campaign clustering is a later task.
+    and threshold. Campaigns represent connected groups of at least two reports.
     """
     graph = nx.Graph()
     reports_by_indicator = {kind: defaultdict(set) for kind in INDICATOR_LABELS}
@@ -69,11 +69,25 @@ def build_graph(reports, similar_links):
                 graph.add_edge(source, target)
                 graph.edges[source, target].setdefault("evidence", []).append(reason)
 
+    campaign_members = sorted(
+        sorted(component)
+        for component in nx.connected_components(graph)
+        if len(component) >= 2
+    )
+
     return {
         "nodes": [{"id": report_id, **data} for report_id, data in graph.nodes(data=True)],
         "edges": [
             {"source": source, "target": target, "reason": ". ".join(data["evidence"]) + "."}
             for source, target, data in graph.edges(data=True)
         ],
-        "campaigns": [],
+        "campaigns": [
+            {
+                "id": f"c{number}",
+                "label": f"Suspected campaign {number}",
+                "report_ids": members,
+                "report_count": len(members),
+            }
+            for number, members in enumerate(campaign_members, start=1)
+        ],
     }

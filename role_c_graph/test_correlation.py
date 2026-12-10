@@ -31,7 +31,7 @@ class DemoCorrelationTests(unittest.TestCase):
                 "id": report["id"], "type": "report",
                 "label": report["text"], "risk": report["risk"],
             })
-        self.assertEqual(self.result["campaigns"], [])
+        self.assertEqual(len(self.result["campaigns"]), 3)
         json.dumps(self.result)
 
     def test_shared_phone_numbers(self):
@@ -95,9 +95,51 @@ class DemoCorrelationTests(unittest.TestCase):
         self.assertEqual(reports, self.reports)
 
 
-class CorrelationInputTests(unittest.TestCase):
-    def test_empty_inputs_and_missing_indicator_values(self):
+class CampaignTests(unittest.TestCase):
+    def setUp(self):
+        self.reports = [
+            {"id": "a", "indicators": {"phones": ["shared"]}},
+            {"id": "b", "indicators": {"phones": ["shared"], "emails": ["bridge"]}},
+            {"id": "c", "indicators": {"emails": ["bridge"]}},
+            {"id": "d", "indicators": {"payment_ids": ["second group"]}},
+            {"id": "e", "indicators": {"payment_ids": ["second group"]}},
+            {"id": "isolated"},
+        ]
+
+    def test_campaign_creation(self):
+        self.assertEqual(build_graph(self.reports, [])["campaigns"], [
+            {"id": "c1", "label": "Suspected campaign 1",
+             "report_ids": ["a", "b", "c"], "report_count": 3},
+            {"id": "c2", "label": "Suspected campaign 2",
+             "report_ids": ["d", "e"], "report_count": 2},
+        ])
+
+    def test_indirect_connections_create_no_extra_edges(self):
+        result = build_graph(self.reports[:3], [])
+        self.assertEqual(result["campaigns"][0]["report_ids"], ["a", "b", "c"])
+        self.assertEqual(
+            {frozenset((edge["source"], edge["target"])) for edge in result["edges"]},
+            {frozenset(("a", "b")), frozenset(("b", "c"))},
+        )
+
+    def test_isolated_report_remains_a_node_outside_campaigns(self):
+        result = build_graph(self.reports, [])
+        self.assertIn("isolated", {node["id"] for node in result["nodes"]})
+        for campaign in result["campaigns"]:
+            self.assertNotIn("isolated", campaign["report_ids"])
+        self.assertEqual(build_graph(self.reports[-1:], [])["campaigns"], [])
+
+    def test_campaigns_are_deterministic_across_report_orderings(self):
+        expected = build_graph(self.reports, [])["campaigns"]
+        for reports in (list(reversed(self.reports)), self.reports[3:] + self.reports[:3]):
+            self.assertEqual(build_graph(reports, [])["campaigns"], expected)
+
+    def test_empty_dataset(self):
         self.assertEqual(build_graph([], []), {"nodes": [], "edges": [], "campaigns": []})
+
+
+class CorrelationInputTests(unittest.TestCase):
+    def test_missing_indicator_values(self):
         reports = [
             {"id": "a"},
             {"id": "b", "indicators": None},

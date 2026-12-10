@@ -245,6 +245,20 @@ class SimilarityEvidenceTests(unittest.TestCase):
         ])
         self.assertEqual(result, self.exact)
 
+    def test_numeric_campaign_order_and_inputs_survive_wording_annotations(self):
+        reports = [
+            {"id": "r10", "indicators": {"phones": ["+910000000001"]}},
+            {"id": "r2", "indicators": {"phones": ["+910000000001"]}},
+            {"id": "r11", "indicators": {"phones": ["+910000000002"]}},
+            {"id": "r3", "indicators": {"phones": ["+910000000002"]}},
+        ]
+        links = [{"source": "r10", "target": "r2", "similarity": 0.9}]
+        before = deepcopy((reports, links))
+        graph = build_graph(reports, links)
+        self.assertEqual([c["report_ids"] for c in graph["campaigns"]], [["r2", "r10"], ["r3", "r11"]])
+        self.assertEqual(graph["campaigns"], build_graph(reports[::-1], links)["campaigns"])
+        self.assertEqual((reports, links), before)
+
     def test_similarity_explanation_does_not_add_exact_identifier_risk(self):
         exact_edge = self.exact["edges"][0]
         annotated_edge = build_graph(self.reports, [

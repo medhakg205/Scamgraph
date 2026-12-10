@@ -1,0 +1,10 @@
+{
+  "name": "scamgraph-visualization",
+  "private": true,
+  "scripts": {
+    "test": "node --test graph-data.test.mjs"
+  },
+  "dependencies": {
+    "cytoscape": "3.35.1"
+  }
+}

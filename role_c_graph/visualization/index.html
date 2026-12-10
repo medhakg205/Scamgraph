@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ScamGraph | Report network</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">⌘</span> ScamGraph</div>
+    <span class="dataset">Fictional demo data</span>
+  </header>
+  <main>
+    <h1>Report network</h1>
+    <p class="intro">Explore reports linked by shared indicators and inspect the evidence behind each connection.</p>
+    <dl class="stats" aria-label="Dataset totals">
+      <div><dt>Total reports</dt><dd id="reports">—</dd></div>
+      <div><dt>Total connections</dt><dd id="connections">—</dd></div>
+      <div><dt>Suspected campaigns</dt><dd id="campaigns">—</dd></div>
+      <div><dt>Isolated reports</dt><dd id="isolated">—</dd></div>
+    </dl>
+    <div class="workspace">
+      <section class="panel network" aria-labelledby="graph-title">
+        <div class="graph-header">
+          <div>
+            <h2 id="graph-title">Connection graph</h2>
+            <p id="visible-count" aria-live="polite"></p>
+          </div>
+          <div class="graph-controls">
+            <label for="campaign-filter">Show</label>
+            <select id="campaign-filter" disabled><option value="all">All reports</option></select>
+          </div>
+        </div>
+        <div class="graph-stage">
+          <div id="graph" aria-label="Interactive report network"></div>
+          <p id="graph-status" role="status">Loading graph data…</p>
+          <div class="viewport-controls" aria-label="Graph viewport controls">
+            <button id="zoom-in" type="button" aria-label="Zoom in" disabled>+</button>
+            <button id="zoom-out" type="button" aria-label="Zoom out" disabled>−</button>
+            <button id="fit" type="button" aria-label="Fit graph to view" disabled>Fit</button>
+          </div>
+        </div>
+        <p class="graph-help">Drag reports to move them. Drag the background to pan. Scroll to zoom.</p>
+      </section>
+      <aside class="sidebar">
+        <section class="panel side-panel" aria-labelledby="legend-title">
+          <h2 id="legend-title">Campaign legend</h2>
+          <p>Node colours show campaign membership. Risk appears in the report details.</p>
+          <ul id="legend"></ul>
+        </section>
+        <section class="panel side-panel" aria-labelledby="details-title">
+          <h2 id="details-title">Details</h2>
+          <div id="details" aria-live="polite"><p>Select a report or connection to inspect it.</p></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

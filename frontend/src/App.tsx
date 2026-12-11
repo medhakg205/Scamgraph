@@ -52,23 +52,20 @@ const chapters = [
 
 function Book() {
   const [page, setPage] = useState(0)
-  const [turning, setTurning] = useState(false)
-  const [turnDirection, setTurnDirection] = useState<'forwards' | 'backwards'>('forwards')
+  const [turn, setTurn] = useState<{ from: number; to: number } | null>(null)
+  const [opening, setOpening] = useState(false)
   const navigate = useNavigate()
   const busy = useRef(false)
-  const turnTimer = useRef<number | undefined>(undefined)
   const move = (next: number) => {
     if (busy.current || next < 0 || next >= chapters.length || next === page) return
-    if (page > 0 && next > 0 && Math.abs(next - page) === 1 && window.innerWidth > 650 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const canAnimate = window.matchMedia('(min-width: 651px) and (prefers-reduced-motion: no-preference)').matches
+      && document.fonts.status === 'loaded'
+    if (canAnimate && page === 0) {
       busy.current = true
-      setTurnDirection(next > page ? 'forwards' : 'backwards')
-      setTurning(true)
-      setPage(next)
-      turnTimer.current = window.setTimeout(() => {
-        setTurning(false)
-        busy.current = false
-      }, 760)
-      return
+      setOpening(true)
+    } else if (canAnimate && next > 0 && Math.abs(next - page) === 1) {
+      busy.current = true
+      setTurn({ from: page, to: next })
     }
     setPage(next)
   }
@@ -81,34 +78,43 @@ function Book() {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [page])
-  useEffect(() => () => window.clearTimeout(turnTimer.current), [])
   const chapter = chapters[page]
-  const previous = chapters[Math.max(1, page - 1)]
+  const backwards = Boolean(turn && turn.from > turn.to)
+  const spreads = [
+    <>
+              <div className="copy" data-folio="01 A"><span className="chapter">01 / THE BAIT</span><h2>It starts with<br />one message.</h2><p>An internship offer. A registration fee. A promise that feels too good to miss.</p><span className="scrollhint">↓ KEEP READING</span></div>
+              <div data-folio="01 B" className="art"><div className="paper tilted"><small>INCOMING MESSAGE / EXAMPLE</small><h3>Congratulations!</h3><p>You've been selected for an internship. Pay ₹499 to confirm your position.</p><span className="under">demohr@upi</span><b className="stamp">LOOK CLOSER</b></div><div className="orbit" aria-hidden="true">₹</div></div>
+    </>,
+    <>
+              <div className="copy" data-folio="02 A"><span className="chapter">02 / THE PATTERN</span><h2>Different stories.<br />Same clue.</h2><p>What if an event registration and a scholarship request were connected to the same payment ID?</p><span className="scrollhint">↓ LOOK FOR WHAT MATCHES</span></div>
+              <div data-folio="02 B" className="art papers"><div className="paper"><small>EVENT / EXAMPLE</small><h3>Reserve your seat.</h3><p>Pay ₹299 to register.</p><span className="under">demohr@upi</span></div><div className="paper"><small>PAYMENT / EXAMPLE</small><h3>Scholarship approved.</h3><p>Pay a processing fee.</p><span className="under">demohr@upi</span></div></div>
+    </>,
+    <>
+              <div className="copy" data-folio="03 A"><span className="chapter">03 / THE REVEAL</span><h2>Follow<br />the evidence.</h2><p>ScamGraph brings reported clues together so you can see the bigger picture.</p><span className="scrollhint">↓ KEEP SCROLLING TO CONNECT THE REPORTS</span></div>
+              <div data-folio="03 B" className="art"><svg viewBox="0 0 500 500" role="img" aria-label="Three reports connected by a shared payment identifier"><g fill="none" stroke="#092a3b" strokeWidth="5" strokeDasharray="8 8"><path d="M110 100L250 250 400 100M250 250V405" /></g><g fill="#fff8e8" stroke="#092a3b" strokeWidth="4"><rect x="35" y="55" width="150" height="90" rx="12" /><rect x="325" y="55" width="150" height="90" rx="12" /><rect x="175" y="360" width="150" height="90" rx="12" /></g><circle cx="250" cy="250" r="75" fill="#ffbf9c" stroke="#092a3b" strokeWidth="5" /><g textAnchor="middle" fill="#092a3b" fontSize="18" fontWeight="bold"><text x="110" y="107">Internship</text><text x="400" y="107">Event</text><text x="250" y="412">Payment</text><text x="250" y="247">Shared ID</text><text x="250" y="272">demohr@upi</text></g></svg></div>
+    </>,
+    <>
+              <div className="copy" data-folio="04 A"><span className="chapter">04 / THE NEXT MOVE</span><h2>Be the clue that changes the story.</h2><p>Report suspicious messages anonymously. Help others recognise the pattern.</p><button className="alt" onClick={() => navigate('/workspace/report')}>Report a scam ↗</button></div>
+              <div data-folio="04 B" className="art"><div className="stampart">3<br /><small>REPORTS</small><hr />1<br /><small>SUSPECTED CAMPAIGN</small></div><button className="alt" onClick={() => navigate('/workspace')}>Launch workspace ↗</button></div>
+    </>,
+  ]
+  const colours = ['peach','yellow','blue','finalspread']
+  const spread = (number: number, active = false) => (
+    <section key={number} className={`spread ${colours[number - 1]}${active ? ' active' : ''}`} inert={!active}>
+      {spreads[number - 1]}
+    </section>
+  )
   return (
     <section className="bookroom" id="how-it-works">
       <div className="booktop"><span>SCAMGRAPH PRESS / VOL. 01</span><span>AN INTERACTIVE FIELD GUIDE</span></div>
       <div className="bookstage">
         <div className={`bookobject ${page > 0 ? 'open' : ''}`} aria-live="polite">
           <div className="bookpages">
-            <section className={`spread peach ${page === 1 ? 'active' : ''}`} inert={page !== 1}>
-              <div className="copy"><span className="chapter">01 / THE BAIT</span><h2>It starts with<br />one message.</h2><p>An internship offer. A registration fee. A promise that feels too good to miss.</p><span className="scrollhint">↓ KEEP READING</span></div>
-              <div className="art"><div className="paper tilted"><small>INCOMING MESSAGE / EXAMPLE</small><h3>Congratulations!</h3><p>You've been selected for an internship. Pay ₹499 to confirm your position.</p><span className="under">demohr@upi</span><b className="stamp">LOOK CLOSER</b></div><div className="orbit" aria-hidden="true">₹</div></div>
-            </section>
-            <section className={`spread yellow ${page === 2 ? 'active' : ''}`} inert={page !== 2}>
-              <div className="copy"><span className="chapter">02 / THE PATTERN</span><h2>Different stories.<br />Same clue.</h2><p>What if an event registration and a scholarship request were connected to the same payment ID?</p><span className="scrollhint">↓ LOOK FOR WHAT MATCHES</span></div>
-              <div className="art papers"><div className="paper"><small>EVENT / EXAMPLE</small><h3>Reserve your seat.</h3><p>Pay ₹299 to register.</p><span className="under">demohr@upi</span></div><div className="paper"><small>PAYMENT / EXAMPLE</small><h3>Scholarship approved.</h3><p>Pay a processing fee.</p><span className="under">demohr@upi</span></div></div>
-            </section>
-            <section className={`spread blue ${page === 3 ? 'active' : ''}`} inert={page !== 3}>
-              <div className="copy"><span className="chapter">03 / THE REVEAL</span><h2>Follow<br />the evidence.</h2><p>ScamGraph brings reported clues together so you can see the bigger picture.</p><span className="scrollhint">↓ KEEP SCROLLING TO CONNECT THE REPORTS</span></div>
-              <div className="art"><svg viewBox="0 0 500 500" role="img" aria-label="Three reports connected by a shared payment identifier"><g fill="none" stroke="#092a3b" strokeWidth="5" strokeDasharray="8 8"><path d="M110 100L250 250 400 100M250 250V405" /></g><g fill="#fff8e8" stroke="#092a3b" strokeWidth="4"><rect x="35" y="55" width="150" height="90" rx="12" /><rect x="325" y="55" width="150" height="90" rx="12" /><rect x="175" y="360" width="150" height="90" rx="12" /></g><circle cx="250" cy="250" r="75" fill="#ffbf9c" stroke="#092a3b" strokeWidth="5" /><g textAnchor="middle" fill="#092a3b" fontSize="18" fontWeight="bold"><text x="110" y="107">Internship</text><text x="400" y="107">Event</text><text x="250" y="412">Payment</text><text x="250" y="247">Shared ID</text><text x="250" y="272">demohr@upi</text></g></svg></div>
-            </section>
-            <section className={`spread finalspread ${page === 4 ? 'active' : ''}`} inert={page !== 4}>
-              <div className="copy"><span className="chapter">04 / THE NEXT MOVE</span><h2>Be the clue that changes the story.</h2><p>Report suspicious messages anonymously. Help others recognise the pattern.</p><button className="alt" onClick={() => navigate('/workspace/report')}>Report a scam ↗</button></div>
-              <div className="art"><div className="stampart">3<br /><small>REPORTS</small><hr />1<br /><small>SUSPECTED CAMPAIGN</small></div><button className="alt" onClick={() => navigate('/workspace')}>Launch workspace ↗</button></div>
-            </section>
+            {spreads.map((_, index) => spread(index + 1, page === index + 1))}
             <div className="bookgutter" />
           </div>
-          <div className="bookcover" id="bookcover" inert={page > 0}>
+          <div className={opening ? 'bookcover is-opening' : 'bookcover'} id="bookcover" inert={page > 0}
+            onAnimationEnd={() => { busy.current = false; setOpening(false) }}>
             <div className="coverface">
               <span className="coverlabel">SCAMGRAPH PRESENTS<br />THE DIGITAL FIELD GUIDE · 01</span>
               <h1 className="covertitle">Every scam<br />leaves a <i>trace.</i></h1>
@@ -118,14 +124,19 @@ function Book() {
             </div>
             <div className="coverback" />
           </div>
-          <div id="turnsheet" className={turning ? `flipping ${turnDirection}` : ''} aria-hidden="true">
-            <div className="sheetface">{previous?.title}</div><div className="sheetface back">{chapter.title}</div>
-          </div>
+          {turn && <>
+            <div className={`turn-hold ${backwards ? 'right' : 'left'}`} aria-hidden="true" inert>{spread(turn.from)}</div>
+            <div id="turnsheet" className={backwards ? 'flipping backwards' : 'flipping'} aria-hidden="true"
+              onAnimationEnd={() => { busy.current = false; setTurn(null) }} inert>
+              <div className="sheetface front">{spread(backwards ? turn.to : turn.from)}</div>
+              <div className="sheetface back">{spread(backwards ? turn.from : turn.to)}</div>
+            </div>
+          </>}
         </div>
       </div>
-      <div className="readingcontrols"><button id="prevbook" aria-label="Previous page" onClick={() => move(page - 1)} disabled={turning || page === 0}>←</button><span id="bookpage">{page ? `${String(page).padStart(2, '0')} / 04` : 'COVER / 04'}</span><div className="readingbar"><i id="bookfill" style={{ width: `${page * 25}%` }} /></div><button id="nextbook" aria-label="Next page" onClick={() => move(page + 1)} disabled={turning || page === 4}>→</button></div>
+      <div className="readingcontrols"><button id="prevbook" aria-label="Previous page" onClick={() => move(page - 1)} disabled={opening || Boolean(turn) || page === 0}>←</button><span id="bookpage">{page ? `${String(page).padStart(2, '0')} / 04` : 'COVER / 04'}</span><div className="readingbar"><i id="bookfill" style={{ width: `${page * 25}%` }} /></div><button id="nextbook" aria-label="Next page" onClick={() => move(page + 1)} disabled={opening || Boolean(turn) || page === 4}>→</button></div>
       <div className="bookchaptername">{chapter.label}</div>
-      <div className="bookjump" aria-label="Jump to chapter">{chapters.map((item, index) => <button key={item.label} aria-current={page === index} disabled={turning} onClick={() => move(index)}>{['Cover', '01 · Bait', '02 · Pattern', '03 · Reveal', '04 · Next move'][index]}</button>)}</div>
+      <div className="bookjump" aria-label="Jump to chapter">{chapters.map((item, index) => <button key={item.label} aria-current={page === index} disabled={opening || Boolean(turn)} onClick={() => move(index)}>{[page ? 'Close book' : 'Cover', '01 · Bait', '02 · Pattern', '03 · Reveal', '04 · Next move'][index]}</button>)}</div>
       <div className="bookbottom"><span>TURN THE PAGE WITH THE ARROWS OR CHOOSE A CHAPTER</span><span>↓ SCROLL FOR THE INVESTIGATION</span></div>
     </section>
   )
@@ -207,10 +218,15 @@ function Landing() {
             <p>Explore shared phone numbers, emails, URLs and payment identifiers across reports.</p>
             <Link className="primary-cta" to="/workspace/network">Open network <ArrowRight size={18} /></Link>
           </div>
-          <MiniGraph data={demoGraph} />
+          <MiniGraph data={demoGraph} illustrative />
         </section>
         <section className="landing-section extension-preview">
-          <div className="extension-card"><Puzzle size={34} /><b>ScamGraph</b><small>Controlled demo check</small><strong>demo fake website</strong><span>Dangerous · 82</span></div>
+          <div className="extension-card">
+            <div className="extension-brand"><span className="extension-icon"><ShieldCheck size={24} aria-hidden="true" /></span><b>ScamGraph</b></div>
+            <small>Illustrative controlled demo</small>
+            <p className="extension-site">controlled.fake-demo.example</p>
+            <div className="extension-assessment"><strong>82 <small>/ 100</small></strong><span>Dangerous</span></div>
+          </div>
           <div><span>BROWSER PROTECTION</span><h2>Check a website before it becomes a problem.</h2><p>Install the unpacked extension locally and test it against controlled fictional websites.</p><Link className="text-cta" to="/workspace/extension">Extension setup <ChevronRight size={18} /></Link></div>
         </section>
         <section className="final-cta"><span>JOIN THE COMMUNITY DEFENCE</span><h2>One report can reveal the pattern.</h2><Link className="gold-button" to="/workspace/report">Submit a clue <ArrowRight size={16} /></Link></section>
@@ -220,26 +236,40 @@ function Landing() {
   )
 }
 
-function MiniGraph({ data = demoGraph }: { data?: GraphData }) {
+function miniNodeLabel(label: string) {
+  const match = label.trim().match(/^(.{1,10})\s+(.+)$/)
+  if (match) return [match[1], match[2].length > 11 ? match[2].slice(0, 10) + '…' : match[2]]
+  return label.length <= 11 ? [label] : [label.slice(0, 10) + '…']
+}
+
+function MiniGraph({ data = demoGraph, illustrative = mockMode }: { data?: GraphData; illustrative?: boolean }) {
   const nodes = data.nodes.slice(0, 5)
   const hub = nodes.find((node) => node.type === 'payment') ?? nodes[0]
   const positioned = nodes.map((node) => {
-    if (node.id === hub?.id) return { ...node, x: 260, y: 165 }
+    if (node.id === hub?.id) return { ...node, x: 260, y: 160 }
     const others = nodes.filter((item) => item.id !== hub?.id)
     const index = others.findIndex((item) => item.id === node.id)
     const angle = (2 * Math.PI * index) / Math.max(others.length, 1) - Math.PI / 2
-    return { ...node, x: 260 + Math.cos(angle) * 160, y: 165 + Math.sin(angle) * 110 }
+    return { ...node, x: 260 + Math.cos(angle) * 160, y: 160 + Math.sin(angle) * 108 }
   })
   const positions = Object.fromEntries(positioned.map((node) => [node.id, node]))
   return (
     <div className="mini-graph">
-      <svg viewBox="0 0 520 330" role="img" aria-label={mockMode ? 'Illustrative mock scam network' : 'Backend investigation graph'}>
+      <svg viewBox="45 0 430 320" role="img" aria-label={illustrative ? 'Illustrative mock scam network' : 'Backend investigation graph'}>
         <g className="mini-edge">{data.edges.map((edge) => {
           const a = positions[edge.source]
           const b = positions[edge.target]
           return a && b ? <line key={`${edge.source}-${edge.target}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y}><title>{edge.reason}</title></line> : null
         })}</g>
-        {positioned.map((node) => <g key={node.id}><circle cx={node.x} cy={node.y} r={node.type === 'payment' ? 39 : 27} /><text x={node.x} y={node.y + 4} textAnchor="middle">{node.label.length > 17 ? `${node.label.slice(0, 14)}…` : node.label}</text></g>)}
+        {positioned.map((node) => {
+          const label = node.type === 'payment' ? ['Shared ID', ...miniNodeLabel(node.label).slice(0, 1)] : miniNodeLabel(node.label)
+          return <g className="mini-node" key={node.id} aria-label={node.label}>
+            <title>{node.label}</title><circle cx={node.x} cy={node.y} r={node.type === 'payment' ? 47 : 40} />
+            <text textAnchor="middle" dominantBaseline="central">{label.map((line, index) =>
+              <tspan key={index} x={node.x} y={node.y + (index - (label.length - 1) / 2) * 15}
+                textLength={line.length >= 9 ? 61 : undefined} lengthAdjust="spacingAndGlyphs">{line}</tspan>)}</text>
+          </g>
+        })}
       </svg>
     </div>
   )

@@ -178,3 +178,28 @@ test('rejects malformed success and structured error responses', async () => {
     })
   })
 })
+
+test('keeps optional campaign, category and edge weight metadata for the inspector', async () => {
+  const graph = {
+    nodes: [
+      { id: 'r1', type: 'report', label: 'event ? r1', category: 'event', campaign_id: 'c1', risk: 'unknown' },
+      { id: 'r2', type: 'report', label: 'r2' },
+    ],
+    edges: [{ source: 'r1', target: 'r2', reason: 'Shared phone number: fictional', weight: 1 }],
+    campaigns: [],
+  }
+  await withFetch(async () => jsonResponse(graph), async () => {
+    assert.deepEqual(await apiProvider.getGraph(), graph)
+  })
+})
+
+test('rejects a malformed graph or a connection to a missing report', async () => {
+  await withFetch(async () => jsonResponse({ nodes: [], edges: [] }), async () => {
+    await assert.rejects(apiProvider.getGraph(), /must include nodes, edges and campaigns/)
+  })
+  await withFetch(async () => jsonResponse({
+    nodes: [], edges: [{ source: 'r1', target: 'r2', reason: 'Missing endpoints' }], campaigns: [],
+  }), async () => {
+    await assert.rejects(apiProvider.getGraph(), /references a missing node/)
+  })
+})

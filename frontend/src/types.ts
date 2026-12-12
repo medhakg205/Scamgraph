@@ -43,12 +43,15 @@ export interface GraphNode {
   type: string
   label: string
   risk?: GraphRiskLevel | GraphRiskAssessment | null
+  category?: ReportCategory | null
+  campaign_id?: string | null
 }
 
 export interface GraphEdge {
   source: string
   target: string
   reason: string
+  weight?: number
 }
 
 export interface GraphData {

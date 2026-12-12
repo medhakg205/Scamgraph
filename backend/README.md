@@ -109,7 +109,9 @@ curl "http://localhost:8000/check?url=http://secure-bank-kyc-verify.example/logi
 2. `analyze_url()` (B) scores each URL.
 3. The report is saved.
 4. `find_similar()` (B) finds reports with similar wording.
-5. `build_graph()` (C) links reports and groups them into campaigns.
+5. `build_graph()` (C) links reports with exact identifiers and groups those
+   edges into suspected campaigns. Valid wording matches add evidence to
+   existing exact edges.
 6. `score_report()` (B) re-scores **every** report, because a new report changes the
    evidence for older ones.
 
@@ -141,7 +143,13 @@ Notes:
 | `SCAMGRAPH_COUNTRY_CODE` | `91` | Added to phone numbers that have no country code |
 | `SCAMGRAPH_RATE_LIMIT` | `10` | Reports per client per window |
 | `SCAMGRAPH_RATE_WINDOW` | `60` | Window in seconds |
-| `SCAMGRAPH_SIMILARITY` | `0.45` | Minimum similarity to link by wording |
+| `SCAMGRAPH_SIMILARITY` | `0.78` | Minimum score for Role B matching and supporting wording annotations on existing exact edges |
+
+The API graph wrapper retains category labels, report campaign IDs, and
+edge weights. Weight counts distinct displayed evidence clauses, including
+a wording annotation when present. The scoring pipeline still receives
+per-report similarity separately from exact edge evidence. Campaign IDs
+are sequential and may change when exact links change the components.
 
 ## Troubleshooting
 
